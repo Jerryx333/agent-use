@@ -66,6 +66,20 @@ def write_trajectory(directory, metadata, record):
     if not rows:
         return
     directory = Path(os.path.abspath(directory))
+    if not hasattr(os, "O_DIRECTORY"):
+        # Windows: no directory descriptors; write beside and replace by path.
+        try:
+            if not stat.S_ISDIR(directory.lstat().st_mode):
+                return
+            temporary = directory / (".trajectory-" + uuid.uuid4().hex + ".tmp")
+            with open(temporary, "x", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            os.replace(temporary, directory / "trajectory.jsonl")
+            record["transcript_path"] = str(directory / "trajectory.jsonl")
+        except (OSError, UnicodeError):
+            pass
+        return
     fd = None
     temporary = ".trajectory-" + uuid.uuid4().hex + ".tmp"
     try:

@@ -3,7 +3,11 @@
 
 import argparse
 from datetime import datetime
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 import hashlib
 import json
 import os
@@ -20,6 +24,11 @@ from trajectory import write_trajectory
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENVIRONMENT_NAMES = frozenset({"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "PYTHONIOENCODING", "PYTHONUTF8"})
+if sys.platform == "win32":
+    # Windows counterparts of HOME/TMPDIR and what programs need to start (Python keeps names uppercase).
+    ENVIRONMENT_NAMES |= {"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERNAME",
+                          "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "PROGRAMDATA",
+                          "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES"}
 ENVIRONMENT_PREFIXES = ("LC_", "AGENT_USE_")
 
 
@@ -213,10 +222,16 @@ def run(args):
                                      "adapter_versions": adapter_versions, "scheduler_versions": scheduler_versions}, sort_keys=True))
     output = Path(args.output).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    descriptor = os.open(output.parent / ("." + output.name + ".agent-use.lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    descriptor = os.open(output.parent / ("." + output.name + ".agent-use.lock"), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if fcntl is not None:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                try:
+                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+                except OSError:  # held by another invocation
+                    raise BlockingIOError from None
         except BlockingIOError:
             raise RouteError("output directory is in use by another invocation") from None
         status_versions = {provider: {version_key(source, config_path.parent): sha

@@ -1,4 +1,4 @@
-# Run registered argv adapters with bounded JSON pipes and POSIX group cleanup.
+# Run registered argv adapters with bounded JSON pipes and POSIX group cleanup (process tree on Windows).
 
 import errno
 import json
@@ -6,7 +6,11 @@ import os
 import selectors
 import signal
 import subprocess
+import sys
+import threading
 import time
+
+WINDOWS = sys.platform == "win32"
 
 MAX_BYTES = 4 * 1024 * 1024
 
@@ -37,7 +41,16 @@ def _signal_group(process, sig):
     return True
 
 
+def _stop_windows(process):
+    # Windows has no process groups to signal: end the adapter's whole tree.
+    if process.poll() is None:
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+    process.wait()
+
+
 def stop(process, grace=2):
+    if WINDOWS:
+        return _stop_windows(process)
     # Cleanup must finish even if the caller receives another interruption.
     previous = {}
     try:
@@ -61,10 +74,86 @@ def stop(process, grace=2):
             signal.signal(sig, handler)
 
 
+def _invoke_windows(command, payload, timeout, environment):
+    # Windows pipes do not work with selectors: a thread per stream, the same byte limit and deadline.
+    deadline = time.monotonic() + timeout
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   env=environment, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    except OSError:
+        raise ProcessError("adapter_unavailable") from None
+    output, lock, state = bytearray(), threading.Lock(), {"received": 0, "over": False}
+
+    def read(stream, keep):
+        while True:
+            chunk = stream.read1(65536) if hasattr(stream, "read1") else stream.read(65536)
+            if not chunk:
+                return
+            with lock:
+                state["received"] += len(chunk)
+                if state["received"] > MAX_BYTES:
+                    state["over"] = True
+                    return
+                if keep:
+                    output.extend(chunk)
+
+    def write():
+        try:
+            process.stdin.write(payload)
+        except OSError:
+            pass
+        finally:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+
+    threads = [threading.Thread(target=write, daemon=True),
+               threading.Thread(target=read, args=(process.stdout, True), daemon=True),
+               threading.Thread(target=read, args=(process.stderr, False), daemon=True)]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads[1:]:
+            while thread.is_alive():
+                if state["over"]:
+                    raise ProcessError("output_limit")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ProcessError("timeout")
+                thread.join(min(.1, remaining))
+        if state["over"]:
+            raise ProcessError("output_limit")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ProcessError("timeout")
+        process.wait(timeout=remaining)
+        try:
+            reply = json.loads(output)
+        except (ValueError, UnicodeError):
+            raise ProcessError("invalid_protocol") from None
+        if process.returncode and isinstance(reply, dict) and reply.get("state") != "failed":
+            raise ProcessError("adapter_failed")
+        return reply
+    except subprocess.TimeoutExpired:
+        raise ProcessError("timeout") from None
+    except OSError:
+        raise ProcessError("adapter_io_failed") from None
+    finally:
+        _stop_windows(process)
+        for stream in (process.stdout, process.stderr):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
 def invoke(command, request, timeout, environment=None):
     payload = (json.dumps(request, ensure_ascii=False) + "\n").encode()
     if len(payload) > MAX_BYTES:
         raise ProcessError("input_limit")
+    if WINDOWS:
+        return _invoke_windows(command, payload, timeout, environment)
     deadline = time.monotonic() + timeout
     try:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
