@@ -15,6 +15,16 @@ Run `bash scripts/install.sh` in this checkout and `python3 -B scripts/agent_use
 
 Pi and OMP support `none`, `ro`, and `rw` and accept an `effort` override. Both receive tasks through stdin. WorkBuddy and Qoder support `none` only. They run in an empty temporary directory with tools and hooks disabled, an empty MCP configuration and no session persistence. The CLI enforces these controls. The China WorkBuddy route accepts `hy4-preview` and `hy3` and requires `effort=high`. For `hy4-preview`, the remaining timeout plus 60 seconds must fit within `free_windows` (default `23:00-08:00`, comma-separated) in `free_timezone` (default `Asia/Shanghai`). Set `free_until` to a timezone-aware ISO timestamp or leave it empty for no expiry setting. If the gate closes, the route can skip to configured `hy3`. Each edition restricts `fallback_models` to its configured model pool and rotates only on explicit quota exhaustion. A plain HTTP 429 rate limit ends the route. Current model availability and free eligibility are unverified. Usage is billed to the user's own account.
 
+The international edition uses your normal HOME. Start `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy`, then enter `/login`. If you set `WORKBUDDY_HOME`, use that directory as `HOME` when signing in.
+
+The China edition uses a separate HOME. Run the following command, then enter `/login`. If you set `WORKBUDDY_CN_HOME`, create that directory and use the same `HOME` when signing in.
+
+```bash
+mkdir -p ~/.local/share/agent-use/workbuddy-cn-home && HOME=~/.local/share/agent-use/workbuddy-cn-home CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy
+```
+
+Daytime testing of a free China account found only `hy4-preview` available, and the service may reject `hy3` with `model_not_allowed`. The bundled route separately gates `hy4-preview` to 23:00–08:00 Shanghai time by default. The service's exact eligibility hours are unverified.
+
 ### ACP workspaces
 
 Select `opencode-acp-only`. Read-only access approves only `allow_once` and checks paths in `locations` and `rawInput`. ACP rw permits arbitrary commands as the current user. OpenCode starts with isolated temporary configuration and home directories, and external plugin
@@ -47,6 +57,7 @@ isolation is **unverified**. RPC errors such as `-32000` and `-32602` are mapped
 | `payment_required` | The service requires payment authorization. |
 | `promotion_expired` | The configured WorkBuddy promotion has expired. |
 | `quota_exhausted` | The account or service usage allowance is exhausted. |
+| `model_not_allowed` | The service rejected the selected model for this account type. This failure is nonfatal. |
 | `rate_limited` | Requests exceed the service rate limit. |
 | `timeout` | The execution budget expired. |
 | `tool_use_rejected` | Tool rejection left no usable final response. |

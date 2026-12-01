@@ -291,6 +291,7 @@ with the single-route semantics above.
 
 | reason | Produced by | Meaning | Fatal / stopping scope | Suggested caller action |
 | --- | --- | --- | --- | --- |
+| `model_not_allowed` | adapter | The service rejected the selected model for this account type | No for upstream rejection | Check model eligibility |
 | `quota_exhausted` | adapter (convention) | Available quota exhausted | No by default | Check quota before retrying |
 | `rate_limited` | adapter (convention) | Request rate exceeds a limit | No by default | Back off before a deliberate retry |
 | `payment_required` | adapter (convention) | Execution requires payment authorization | No by default | Obtain explicit spending authorization |

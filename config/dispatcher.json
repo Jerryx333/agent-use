@@ -185,7 +185,8 @@
       "tool_policy": "disabled",
       "env_names": [
         "CODEBUDDY_BIN",
-        "CODEBUDDY_API_KEY"
+        "CODEBUDDY_API_KEY",
+        "WORKBUDDY_HOME"
       ]
     },
     "workbuddy-cn": {
@@ -208,7 +209,8 @@
       "tool_policy": "disabled",
       "env_names": [
         "CODEBUDDY_BIN",
-        "CODEBUDDY_API_KEY"
+        "CODEBUDDY_API_KEY",
+        "WORKBUDDY_CN_HOME"
       ]
     },
     "qoder": {

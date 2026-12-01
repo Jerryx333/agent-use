@@ -3,6 +3,7 @@
 
 from datetime import datetime, timedelta, timezone
 import os
+from pathlib import Path
 import re
 import sys
 import time
@@ -81,6 +82,16 @@ def generate(edition, request):
     if model in pool:
         candidates += [candidate for candidate in backups if candidate != model]
     env = dict(os.environ, CODEBUDDY_INTERNET_ENVIRONMENT="internal" if cn else "public")
+    home_override = os.environ.get("WORKBUDDY_CN_HOME" if cn else "WORKBUDDY_HOME")
+    if cn or home_override:
+        home = (Path(home_override).expanduser() if home_override
+                else Path.home() / ".local/share/agent-use/workbuddy-cn-home").absolute()
+        if cn and not home.is_dir():
+            return {**fail("credential_missing", True),
+                    "missing_credential": "WorkBuddy China login under the configured HOME. See docs/guide.md",
+                    "detail": f"Create {str(home)!r}, then start CodeBuddy with that HOME and "
+                              "CODEBUDDY_INTERNET_ENVIRONMENT=internal and enter /login."}
+        env["HOME"] = str(home)
     deadline = time.monotonic() + timeout
     attempts = []
     reply = None

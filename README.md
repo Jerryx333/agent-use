@@ -68,9 +68,19 @@ Run `bash scripts/install.sh` in this checkout to install the skill and link the
 | `opencode-acp` | [OpenCode](https://opencode.ai/docs/acp/) | Bundled free Zen route can run without login |
 | `pi` | [Pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) | Start `pi`, then `/login` for your provider |
 | `omp` | [Oh My Pi](https://github.com/can1357/oh-my-pi) | Start `omp`, then `/login` for your provider |
-| `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | Start `codebuddy`, then `/login`, or set `CODEBUDDY_API_KEY` |
-| `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | Start `CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy`, then `/login`, or set a China `CODEBUDDY_API_KEY` |
+| `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | See the login steps below, or set the edition’s `CODEBUDDY_API_KEY` |
+| `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | See the login steps below, or set the edition’s `CODEBUDDY_API_KEY` |
 | `qoder` | [Qoder CLI](https://docs.qoder.com/cli/authentication) (`qodercli`) | Start `qodercli`, then `/login`, or set `QODER_PERSONAL_ACCESS_TOKEN` |
+
+The international edition uses your normal HOME. Start `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy`, then enter `/login`. If you set `WORKBUDDY_HOME`, use that directory as `HOME` when signing in.
+
+The China edition uses a separate HOME. Run the following command, then enter `/login`. If you set `WORKBUDDY_CN_HOME`, create that directory and use the same `HOME` when signing in.
+
+```bash
+mkdir -p ~/.local/share/agent-use/workbuddy-cn-home && HOME=~/.local/share/agent-use/workbuddy-cn-home CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy
+```
+
+Daytime testing of a free China account found only `hy4-preview` available, and the service may reject `hy3` with `model_not_allowed`. The bundled route separately gates `hy4-preview` to 23:00–08:00 Shanghai time by default. The service's exact eligibility hours are unverified.
 
 The default order is Codex → Claude → OpenCode. Select an individual route with its `*-only` profile. Pi, OMP and Qoder use their CLI model defaults when omitted. See [the usage guide](docs/guide.md#bundled-adapters) for options, including the China WorkBuddy time gate.
 

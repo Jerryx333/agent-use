@@ -31,10 +31,19 @@ def run(binary, task, timeout, model, *, effort=None, env=None):
         result = json.loads(stdout)
     except ValueError:
         result = None
-    if (not code and isinstance(result, dict) and result.get("type") == "result"
-            and result.get("is_error") is False and result.get("subtype") == "success"):
+    if isinstance(result, list):
+        result = next((event for event in reversed(result)
+                       if isinstance(event, dict) and event.get("type") == "result"), None)
+    if not isinstance(result, dict) or result.get("type") != "result":
+        return upstream_failure(binary, stderr)
+    if not code and result.get("is_error") is False and result.get("subtype") == "success":
         text = result.get("result")
         if isinstance(text, str) and text.strip():
             return {"state": "staged_for_review", "response": text}
         return fail("empty_response")
-    return upstream_failure(binary, stdout + "\n" + stderr)
+    errors = [stderr]
+    if result.get("is_error") is True or result.get("subtype") != "success":
+        errors.extend(result[key] for key in ("result", "error") if isinstance(result.get(key), str))
+    if isinstance(result.get("errors"), list):
+        errors.extend(error for error in result["errors"] if isinstance(error, str))
+    return upstream_failure(binary, "\n".join(errors))

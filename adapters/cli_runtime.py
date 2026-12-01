@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import sys
@@ -19,6 +20,10 @@ def fail(reason, fatal=False):
 def upstream_failure(binary, diagnostic):
     from opencode_adapter import classify
 
+    if binary == "codebuddy" and re.search(
+        r"\bmodel\s+\[[^\]\r\n]+\]\s+is not allowed for user type\b", diagnostic, re.IGNORECASE
+    ):
+        return fail("model_not_allowed")
     reason, fatal = classify(diagnostic)
     if reason == "credential_missing":
         return {**fail(reason, fatal), "missing_credential": binary + "-login"}

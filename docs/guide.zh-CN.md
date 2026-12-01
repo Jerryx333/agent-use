@@ -15,6 +15,16 @@
 
 Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过 stdin 传入。WorkBuddy 和 Qoder 仅支持 `none`，使用空临时目录、关闭工具和 hooks、空 MCP 和无会话持久化。隔离策略由 CLI 实施。WorkBuddy 国内版仅接受 `hy4-preview` 和 `hy3`，且 `effort` 必须为 `high`。其中 `hy4-preview` 要求整个剩余超时预算加 60 秒都落在 `free_timezone`（默认 `Asia/Shanghai`）的 `free_windows`（默认 `23:00-08:00`，支持逗号分隔）。可用带时区的 ISO 时间设置 `free_until`；空字符串表示不设截止日。窗口外可以跳到配置的 `hy3`。各版本的 `fallback_models` 限于各自模型池，仅在明确额度耗尽时按序轮换，单纯的 HTTP 429 限流会结束该路由。免费资格和当前模型可用性未核实，费用由用户账号承担。
 
+国际版使用真实 HOME。用 `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy` 启动，然后输入 `/login`。如果设置了 `WORKBUDDY_HOME`，登录时也要将 `HOME` 指向该目录。
+
+国内版使用独立 HOME。运行以下命令，然后输入 `/login`。如果设置了 `WORKBUDDY_CN_HOME`，请创建该目录并在登录时使用相同的 `HOME`。
+
+```bash
+mkdir -p ~/.local/share/agent-use/workbuddy-cn-home && HOME=~/.local/share/agent-use/workbuddy-cn-home CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy
+```
+
+国内版免费账号实测在白天只能用 `hy4-preview`，`hy3` 可能返回 `model_not_allowed`。内置路由另外用上海时间 23:00–08:00 的默认窗口限制 `hy4-preview`。服务端实际时段边界未核实。
+
 ### ACP 工作区
 
 显式选择 `opencode-acp-only`。只读模式只批准 `allow_once`，同时核验 `locations` 和 `rawInput` 中的路径。读写模式可以以当前用户身份执行任意命令。外部插件隔离未核实。RPC 错误例如 `-32000` 和 `-32602` 会按适配器协议归类。
@@ -46,6 +56,7 @@ Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过
 | `payment_required` | 服务需要付款授权。 |
 | `promotion_expired` | 配置的 WorkBuddy 优惠期已结束。 |
 | `quota_exhausted` | 账号或服务额度已用完。 |
+| `model_not_allowed` | 服务拒绝该账号类型使用所选模型时为非致命失败。 |
 | `rate_limited` | 请求超过服务速率限制。 |
 | `timeout` | 执行超时。 |
 | `tool_use_rejected` | 拒绝工具调用后没有可用的最终回复。 |
