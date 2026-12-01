@@ -17,22 +17,6 @@ Hand a task to any AI model you can run in a terminal, with one command. If one 
 - **Every run leaves a record.** The task, the answer, each attempt and checksums are saved in one directory, so you can later tell who answered, with which model, and how anything failed.
 - **Every result is a draft.** Each result carries `accepted: false`: producing an answer does not approve it. You or the caller check it first.
 
-## Related projects
-
-- [aiw](https://github.com/Jerryx333/aiw): lets an AI coding assistant's main session hand off routine work such as reading code, running commands and drafting to other models; it uses agent-use to connect more models.
-
-## Questions you may have
-
-**Is it safe?** agent-use never reads or stores account credentials; each CLI handles its own login. But a registry is local executable code: anyone who can change it can make it run any command, and it is not a sandbox. Review adapters and commands before connecting them. See the [trust model](docs/guide.md#trust-model).
-
-**Does it cost money?** Calls use the account and quota of the CLI you connect. agent-use itself is free and does not look up prices.
-
-**Do I need to write code?** Wrapping an existing command-line tool takes a few lines of configuration. You only [write an adapter](docs/guide.md#write-your-own-adapter) for special needs.
-
-**Where are tasks and answers stored?** As plain text in the output directory on your machine. Keep passwords and keys out of tasks.
-
-**Windows?** Native Windows is not supported. You need a POSIX system such as Linux or macOS, and Python 3.11+.
-
 ### Allow paid models
 
 Each bundled provider defaults to `options.allow_paid: false`, keeping its
@@ -52,6 +36,24 @@ request, pass a provider route object:
 The model identifier is illustrative. Use one supported by the connected CLI and
 account. Set the request option to `false` to override a registry setting of
 `true`.
+
+Before using a paid OpenCode model, run `opencode auth login` or configure the provider in OpenCode. The paid route uses your OpenCode data directory. The free route keeps its data directory isolated.
+
+## Related projects
+
+- [aiw](https://github.com/Jerryx333/aiw): lets an AI coding assistant's main session hand off routine work such as reading code, running commands and drafting to other models; it uses agent-use to connect more models.
+
+## Questions you may have
+
+**Is it safe?** agent-use never reads or stores account credentials; each CLI handles its own login. But a registry is local executable code: anyone who can change it can make it run any command, and it is not a sandbox. Review adapters and commands before connecting them. See the [trust model](docs/guide.md#trust-model).
+
+**Does it cost money?** Calls use the account and quota of the CLI you connect. agent-use itself is free and does not look up prices.
+
+**Do I need to write code?** Wrapping an existing command-line tool takes a few lines of configuration. You only [write an adapter](docs/guide.md#write-your-own-adapter) for special needs.
+
+**Where are tasks and answers stored?** As plain text in the output directory on your machine. Keep passwords and keys out of tasks.
+
+**Windows?** Native Windows is not supported. You need a POSIX system such as Linux or macOS, and Python 3.11+.
 
 ## Five-minute start
 
@@ -91,6 +93,8 @@ Run `bash scripts/install.sh` in this checkout to install the skill and link the
 | `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | See the login steps below, or set the edition’s `CODEBUDDY_API_KEY` |
 | `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | See the login steps below, or set the edition’s `CODEBUDDY_API_KEY` |
 | `qoder` | [Qoder CLI](https://docs.qoder.com/cli/authentication) (`qodercli`) | Start `qodercli`, then `/login`, or set `QODER_PERSONAL_ACCESS_TOKEN` |
+
+The adapter sets `CODEBUDDY_INTERNET_ENVIRONMENT` to `public` for the international edition and `internal` for the China edition. Set `WORKBUDDY_HOME` and `WORKBUDDY_CN_HOME` to absolute paths when overriding HOME.
 
 The international edition uses your normal HOME. Start `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy`, then enter `/login`. If you set `WORKBUDDY_HOME`, use that directory as `HOME` when signing in.
 

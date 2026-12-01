@@ -33,6 +33,8 @@ CLI 账号设置的接入件继续按该设置调用。模型权限和计费由�
 示例中的模型名仅用于说明格式。实际填写 CLI 和账号支持的模型。注册表设为
 `true` 时，本次请求可设为 `false`。
 
+使用 OpenCode 收费模型前，请运行 `opencode auth login`，或在 OpenCode 中配置好提供商。收费路由使用你的 OpenCode 数据目录，免费路由继续使用独立数据目录。
+
 ## 相关项目
 
 - [aiw](https://github.com/Jerryx333/aiw)：让 AI 编程助手的主会话把读代码、跑命令、起草这类体力活派给别的模型，它用 agent-use 接入更多模型。
@@ -87,6 +89,8 @@ printf '%s' '{"version":1,"task":"hello","profile":"fallback-demo","expect_exact
 | `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | 见下方登录步骤，或设置本版本的 `CODEBUDDY_API_KEY` |
 | `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | 见下方登录步骤，或设置本版本的 `CODEBUDDY_API_KEY` |
 | `qoder` | [Qoder CLI](https://docs.qoder.com/cli/authentication) (`qodercli`) | 启动 `qodercli` 后执行 `/login`，或设置 `QODER_PERSONAL_ACCESS_TOKEN` |
+
+接入件会将国际版的 `CODEBUDDY_INTERNET_ENVIRONMENT` 设为 `public`，国内版设为 `internal`。覆盖 HOME 时，`WORKBUDDY_HOME` 和 `WORKBUDDY_CN_HOME` 必须填写绝对路径。
 
 国际版使用真实 HOME。用 `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy` 启动，然后输入 `/login`。如果设置了 `WORKBUDDY_HOME`，登录时也要将 `HOME` 指向该目录。
 

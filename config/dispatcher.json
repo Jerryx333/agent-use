@@ -110,7 +110,8 @@
       },
       "tool_policy": "guarded",
       "env_names": [
-        "OPENCODE_BIN"
+        "OPENCODE_BIN",
+        "XDG_DATA_HOME"
       ]
     },
     "opencode-acp": {

@@ -102,7 +102,7 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
         record["options"] = route["options"]
         record["allow_paid"] = allow_paid(route["options"])
         record["actual_model"] = route["model"]
-        record["metadata"] = {"model_source": "requested"}
+        record["metadata"] = {"model_source": "cli_default" if route["model"] is None else "requested"}
         request = {"protocol_version": 1, "task_file": str(task.resolve()), "output": str(directory.resolve()),
                    "model": route["model"], "timeout": timeout, "options": route["options"], "expect_exact": expected,
                    "workdir": workdir, "access": access}

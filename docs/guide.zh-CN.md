@@ -15,6 +15,8 @@
 
 Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过 stdin 传入。WorkBuddy 和 Qoder 仅支持 `none`，使用空临时目录、关闭工具和 hooks、空 MCP 和无会话持久化。隔离策略由 CLI 实施。WorkBuddy 国内版仅接受 `hy4-preview` 和 `hy3`，且 `effort` 必须为 `high`。其中 `hy4-preview` 要求整个剩余超时预算加 60 秒都落在 `free_timezone`（默认 `Asia/Shanghai`）的 `free_windows`（默认 `23:00-08:00`，支持逗号分隔）。可用带时区的 ISO 时间设置 `free_until`；空字符串表示不设截止日。窗口外可以跳到配置的 `hy3`。各版本的 `fallback_models` 限于各自模型池，仅在明确额度耗尽时按序轮换，单纯的 HTTP 429 限流会结束该路由。免费资格和当前模型可用性未核实，费用由用户账号承担。
 
+接入件会将国际版的 `CODEBUDDY_INTERNET_ENVIRONMENT` 设为 `public`，国内版设为 `internal`。覆盖 HOME 时，`WORKBUDDY_HOME` 和 `WORKBUDDY_CN_HOME` 必须填写绝对路径。
+
 国际版使用真实 HOME。用 `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy` 启动，然后输入 `/login`。如果设置了 `WORKBUDDY_HOME`，登录时也要将 `HOME` 指向该目录。
 
 国内版使用独立 HOME。运行以下命令，然后输入 `/login`。如果设置了 `WORKBUDDY_CN_HOME`，请创建该目录并在登录时使用相同的 `HOME`。
@@ -39,7 +41,9 @@ CLI 账号设置的接入件继续按该设置调用。模型权限和计费由�
 示例中的模型名仅用于说明格式。实际填写 CLI 和账号支持的模型。注册表设为
 `true` 时，本次请求可设为 `false`。
 
-打开开关后，OpenCode CLI 接受不带 `-free` 后缀的模型名。WorkBuddy 接受本地候选池之外的模型，国内版跳过免费时段和到期检查。ACP 仍以引擎公布的模型列表为准。上游付费错误仍会作为失败报告。
+使用 OpenCode 收费模型前，请运行 `opencode auth login`，或在 OpenCode 中配置好提供商。收费路由使用你的 OpenCode 数据目录，免费路由继续使用独立数据目录。
+
+打开开关后，OpenCode CLI 接受不带 `-free` 后缀的模型名。WorkBuddy 接受本地候选池之外的模型，国内版仍校验免费时段配置的格式，但跳过时段和到期判断。ACP 仍以引擎公布的模型列表为准。上游付费错误仍会作为失败报告。
 
 国内版免费账号实测在白天只能用 `hy4-preview`，`hy3` 可能返回 `model_not_allowed`。内置路由另外用上海时间 23:00–08:00 的默认窗口限制 `hy4-preview`。服务端实际时段边界未核实。
 
@@ -82,6 +86,8 @@ CLI 账号设置的接入件继续按该设置调用。模型权限和计费由�
 | `upstream_failed` | CLI 或服务失败，无法进一步归类。 |
 
 ## 运行产物
+
+当请求未指定模型、CLI 使用默认模型且未报告模型名时，`actual_model` 为 `null`，`metadata.model_source` 为 `cli_default`。
 
 命令退出码为 0 时，进度写到 stderr，JSON 结果写到 stdout。下面是结果中的部分字段：
 

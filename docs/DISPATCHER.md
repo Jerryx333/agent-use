@@ -242,7 +242,8 @@ The file interface accepts `true` and `false` for this option.
 Each provider attempt records `allow_paid`, `actual_model`, and
 `metadata.model_source`. The source is `reported` when the adapter confirms a
 model and `requested` when the dispatcher uses the requested model as a fallback.
-A null fallback means the request let the CLI choose its own default.
+`cli_default` means the CLI chose its default without reporting a model name.
+In that case `actual_model` is null.
 
 ## Failure and fallback semantics
 

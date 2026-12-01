@@ -58,11 +58,19 @@ class PaidOptionTests(unittest.TestCase):
         self.assertEqual(adapter.generate(request)["reason"], "invalid_request")
         fixture.popen.assert_not_called()
         request["options"].update(allow_paid=True, fallback_models="example/fallback")
-        fixture.popen.side_effect = [
-            fixture.proc([fixture.error("Free tier can only be used from within OpenCode")]),
-            fixture.proc([{"type": "text", "part": {"text": "answer"}}]),
-        ]
-        result = adapter.generate(request)
+        for data_home in (None, str(fixture.root / "user-data")):
+            env = {"OPENCODE_BIN": sys.executable}
+            if data_home is not None:
+                env["XDG_DATA_HOME"] = data_home
+            with mock.patch.dict("os.environ", env, clear=True):
+                fixture.popen.reset_mock()
+                fixture.popen.side_effect = [
+                    fixture.proc([fixture.error("Free tier can only be used from within OpenCode")]),
+                    fixture.proc([{"type": "text", "part": {"text": "answer"}}]),
+                ]
+                result = adapter.generate(request)
+            for call in fixture.popen.call_args_list:
+                self.assertEqual(call.kwargs["env"].get("XDG_DATA_HOME"), data_home)
         self.assertEqual(result["metadata"]["actual_model"], "example/fallback")
         self.assertEqual(result["metadata"]["model_source"], "requested")
         self.assertIn("example/paid-model", fixture.popen.call_args_list[0].args[0])
@@ -70,6 +78,17 @@ class PaidOptionTests(unittest.TestCase):
         self.assertIs(fixture.status()["attempts"][0]["allow_paid"], True)
         request["options"]["allow_paid"] = 1
         self.assertEqual(adapter.generate(request)["reason"], "invalid_options")
+
+    def test_opencode_failure_records_default_free_attempt(self):
+        fixture = self.fixture(test_adapters.OpenCodeTests)
+        fixture.popen.return_value = fixture.proc([fixture.error("HTTP 429")])
+        result = opencode_adapter.generate(fixture.request)
+        self.assertEqual(result["state"], "failed")
+        metadata = result["metadata"]
+        self.assertEqual(metadata["actual_model"], "primary-free")
+        self.assertEqual(metadata["model_source"], "requested")
+        self.assertIs(metadata["model_attempts"][0]["allow_paid"], False)
+        self.assertEqual(fixture.status()["model_attempts"], metadata["model_attempts"])
 
     def test_acp_uses_peer_model_list_and_reports_billing_failure(self):
         fixture = self.fixture(test_acp_adapter.ACPTests)
@@ -119,6 +138,18 @@ class PaidOptionTests(unittest.TestCase):
             self.assertEqual(workbuddy_adapter.generate("cn", request)["state"], "staged_for_review")
             self.assertEqual(invoke.call_args.args[3], "hy4-preview")
 
+    def test_workbuddy_china_validates_schedule_for_any_model_and_paid_setting(self):
+        fixture = self.fixture(test_bundled_cli.BundledCLITests)
+        for paid in (False, True):
+            for key, value in (("free_windows", "25:00-08:00"),
+                               ("free_timezone", "Invalid/Zone"),
+                               ("free_until", "2026-12-01")):
+                with self.subTest(paid=paid, key=key):
+                    reply = fixture.invoke("workbuddy-cn", model="hy3",
+                                           options={"allow_paid": paid, key: value})
+                    self.assertEqual(reply["reason"], "free_window_invalid")
+                    self.assertIs(reply["fatal"], True)
+
     def test_codex_and_claude_options(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -158,6 +189,18 @@ class PaidOptionTests(unittest.TestCase):
                 self.assertIs(record["allow_paid"], paid)
                 self.assertEqual(record["actual_model"], "served" if metadata else "chosen")
                 self.assertEqual(record["metadata"]["model_source"], "reported" if metadata else "requested")
+
+    def test_router_labels_unreported_cli_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            route = dispatcher_config.resolve(dispatcher_config.load_config(
+                ROOT / "config/dispatcher.json"), requested=["pi"])[0]
+            reply = {"protocol_version": 1, "state": "staged_for_review", "accepted": False,
+                     "response": "draft", "metadata": {"actual_model": None}}
+            with mock.patch.object(run_agent, "invoke", return_value=reply):
+                record, _, _ = run_agent.attempt("pi", root / "task", root / "out", 5, None, route)
+            self.assertIsNone(record["actual_model"])
+            self.assertEqual(record["metadata"]["model_source"], "cli_default")
 
     def test_json_invalid_options_reason(self):
         request = {"version": 1, "task": "draft",

@@ -196,7 +196,8 @@ class OpenCodeTests(unittest.TestCase):
                 self.popen.side_effect = [self.proc([self.error(message)]) for message in messages]
                 result = self.adapter.generate(self.request)
                 self.assertEqual((result['reason'], result['fatal']), ('payment_required', False))
-                self.assertEqual(self.status(), result)
+                self.assertEqual(self.status(), {**{k: v for k, v in result.items() if k != "metadata"},
+                                         **result["metadata"]})
                 self.assertNotIn('missing_credential', result)
                 self.popen.assert_called()
                 self.assertEqual(self.popen.call_count, 3)
@@ -208,7 +209,8 @@ class OpenCodeTests(unittest.TestCase):
                 ('', 0, 'interrupted', False)]) as attempt:
             result = self.adapter.generate(self.request)
         self.assertEqual((result['reason'], result['fatal']), ('interrupted', False))
-        self.assertEqual(self.status(), result)
+        self.assertEqual(self.status(), {**{k: v for k, v in result.items() if k != "metadata"},
+                                         **result["metadata"]})
         self.assertEqual([call.args[1] for call in attempt.call_args_list],
                          ['primary-free', 'next-free'])
 
@@ -287,19 +289,18 @@ class OpenCodeTests(unittest.TestCase):
         steps = result['metadata']['model_attempts']
         self.assertEqual(len(steps), 2)
         self.assertEqual(steps[0], {'requested_model': 'primary-free', 'state': 'failed',
-                                  'reason': 'tool_use_rejected', 'elapsed_s': steps[0]['elapsed_s']})
+                                  'reason': 'tool_use_rejected', 'elapsed_s': steps[0]['elapsed_s'],
+                                  'allow_paid': False})
         self.assertEqual(steps[1], {'requested_model': 'next-free', 'state': 'staged_for_review',
-                                  'elapsed_s': steps[1]['elapsed_s']})
+                                  'elapsed_s': steps[1]['elapsed_s'], 'allow_paid': False})
         for step in steps:
             self.assertIsInstance(step['elapsed_s'], (int, float))
             self.assertGreaterEqual(step['elapsed_s'], 0)
         self.assertEqual(result['metadata']['model_switch_count'], 1)
         self.assertEqual(self.status()['attempts'][0]['reason'], 'tool_use_rejected')
         self.assertEqual(self.popen.call_count, 2)
-        core = Path(os.environ.get('AGENT_USE_HOME') or ROOT.parent / 'agent-use').expanduser()
-        if not (core / 'scripts/run_agent.py').is_file():
-            return  # Adapter assertions above still run without a local core.
-        sys.path.insert(0, str(core / 'scripts'))
+        # The adapters ship inside the core, so always exercise this checkout's dispatcher.
+        sys.path.insert(0, str(ROOT / 'scripts'))
         self.addCleanup(sys.path.pop, 0)
         import run_agent
         route = {'model': 'primary-free', 'options': self.request['options'], 'command': ['mock']}
@@ -384,7 +385,8 @@ class OpenCodeTests(unittest.TestCase):
         self.assertEqual((result['reason'], result['fatal']), ('free_tier_rejected', True))
         self.popen.assert_called_once()
         self.delete.assert_called_once()
-        self.assertEqual(set(self.status()), {'protocol_version', 'state', 'accepted', 'reason', 'fatal'})
+        self.assertEqual(set(self.status()), {'protocol_version', 'state', 'accepted', 'reason', 'fatal',
+                                              'actual_model', 'model_source', 'model_attempts'})
         self.assertNotIn('private', json.dumps(self.status()))
 
     def test_timeout_and_interrupt_kill_group_delete_sessions(self):

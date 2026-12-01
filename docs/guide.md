@@ -15,6 +15,8 @@ Run `bash scripts/install.sh` in this checkout and `python3 -B scripts/agent_use
 
 Pi and OMP support `none`, `ro`, and `rw` and accept an `effort` override. Both receive tasks through stdin. WorkBuddy and Qoder support `none` only. They run in an empty temporary directory with tools and hooks disabled, an empty MCP configuration and no session persistence. The CLI enforces these controls. The China WorkBuddy route accepts `hy4-preview` and `hy3` and requires `effort=high`. For `hy4-preview`, the remaining timeout plus 60 seconds must fit within `free_windows` (default `23:00-08:00`, comma-separated) in `free_timezone` (default `Asia/Shanghai`). Set `free_until` to a timezone-aware ISO timestamp or leave it empty for no expiry setting. If the gate closes, the route can skip to configured `hy3`. Each edition restricts `fallback_models` to its configured model pool and rotates only on explicit quota exhaustion. A plain HTTP 429 rate limit ends the route. Current model availability and free eligibility are unverified. Usage is billed to the user's own account.
 
+The adapter sets `CODEBUDDY_INTERNET_ENVIRONMENT` to `public` for the international edition and `internal` for the China edition. Set `WORKBUDDY_HOME` and `WORKBUDDY_CN_HOME` to absolute paths when overriding HOME.
+
 The international edition uses your normal HOME. Start `CODEBUDDY_INTERNET_ENVIRONMENT=public codebuddy`, then enter `/login`. If you set `WORKBUDDY_HOME`, use that directory as `HOME` when signing in.
 
 The China edition uses a separate HOME. Run the following command, then enter `/login`. If you set `WORKBUDDY_CN_HOME`, create that directory and use the same `HOME` when signing in.
@@ -43,7 +45,9 @@ The model identifier is illustrative. Use one supported by the connected CLI and
 account. Set the request option to `false` to override a registry setting of
 `true`.
 
-With the option enabled, OpenCode CLI accepts identifiers without the `-free` suffix. WorkBuddy accepts models outside its local fallback pools and the China route skips its free-window and expiry checks. ACP continues to use the engine’s advertised model list. Upstream payment errors remain failures.
+Before using a paid OpenCode model, run `opencode auth login` or configure the provider in OpenCode. The paid route uses your OpenCode data directory. The free route keeps its data directory isolated.
+
+With the option enabled, OpenCode CLI accepts identifiers without the `-free` suffix. WorkBuddy accepts models outside its local fallback pools and the China route validates free-window settings and skips the time and expiry checks. ACP continues to use the engine’s advertised model list. Upstream payment errors remain failures.
 
 Daytime testing of a free China account found only `hy4-preview` available, and the service may reject `hy3` with `model_not_allowed`. The bundled route separately gates `hy4-preview` to 23:00–08:00 Shanghai time by default. The service's exact eligibility hours are unverified.
 
@@ -87,6 +91,8 @@ isolation is **unverified**. RPC errors such as `-32000` and `-32602` are mapped
 | `upstream_failed` | The CLI or service failed without a more specific classification. |
 
 ## Run artifacts
+
+When the CLI chooses its own default and reports no model name, `actual_model` is `null` and `metadata.model_source` is `cli_default`.
 
 When a command exits 0, progress goes to stderr and JSON goes to stdout. These are selected fields from that JSON:
 

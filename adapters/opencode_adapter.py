@@ -161,7 +161,8 @@ def attempt(binary, model, task, output, env, timeout, usages=None, trajectory=N
     reason, fatal = None, False
     try:
         # Keep the free route's database and logs separate from installed OpenCode state.
-        env = {**env, "XDG_DATA_HOME": str(workdir / "data")}
+        if not paid:
+            env = {**env, "XDG_DATA_HOME": str(workdir / "data")}
         proc = subprocess.Popen([binary, "run", "--pure", "-m", model if "/" in model else "opencode/" + model, "--format", "json"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=str(workdir), env=env, start_new_session=True)
@@ -247,9 +248,8 @@ def generate(request):
         attempt_started = time.monotonic()
         text, count, reason, fatal = attempt(binary, candidate, task, output, env, remaining, usages, trajectory, **({"paid": True} if paid else {}))
         calls += count
-        attempts.append({"model": candidate, "reason": reason or "ok", "elapsed_s": round(time.monotonic() - attempt_started, 2)})
-        if "allow_paid" in options:
-            attempts[-1]["allow_paid"] = paid
+        attempts.append({"model": candidate, "reason": reason or "ok", "allow_paid": paid,
+                         "elapsed_s": round(time.monotonic() - attempt_started, 2)})
         if reason is None:
             elapsed = round(time.monotonic() - started, 2)
             metadata = {"transport": "opencode_cli", "elapsed_s": elapsed, "served_model": candidate, "actual_model": candidate, "tool_calls_rejected": calls}
@@ -259,7 +259,7 @@ def generate(request):
                 {"requested_model": item["model"],
                  "state": "staged_for_review" if item["reason"] == "ok" else "failed",
                  **({"reason": item["reason"]} if item["reason"] != "ok" else {}),
-                 "elapsed_s": item["elapsed_s"]}
+                 "elapsed_s": item["elapsed_s"], "allow_paid": paid}
                 for item in attempts]
             metadata["model_switch_count"] = len(attempts) - 1
             # 整次运行合计（含失败的备选模型）；任一次没报用量就整体省略
@@ -278,11 +278,12 @@ def generate(request):
         reason, fatal = "payment_required", False
     if trajectory:
         response["metadata"] = trajectory.metadata()
-    if attempts and "allow_paid" in options:
+    if attempts:
         response.setdefault("metadata", {}).update(
             actual_model=attempts[-1]["model"], model_source="requested",
             model_attempts=[{"requested_model": item["model"], "state": "failed",
-                             "reason": item["reason"], "elapsed_s": item["elapsed_s"]} for item in attempts])
+                             "reason": item["reason"], "elapsed_s": item["elapsed_s"],
+                             "allow_paid": paid} for item in attempts])
     return failed(reason, fatal, "opencode-login" if reason == "credential_missing" else None)
 
 

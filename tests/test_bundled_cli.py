@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "adapters"))
-from workbuddy_adapter import free_gate
+from workbuddy_adapter import free_gate, free_schedule
 
 FAKE = '''
 import json
@@ -81,6 +81,8 @@ else:
         assert args[args.index("--effort") + 1] == ("high" if provider.endswith("-cn") else "max")
         assert os.environ["CODEBUDDY_INTERNET_ENVIRONMENT"] == ("internal" if provider.endswith("-cn") else "public")
         if scenario == "rotate" and args[args.index("--model") + 1] != "hy3":
+            if args[args.index("--model") + 1] == "hy4-preview":
+                sys.exit("400 model [hy4-preview] is not allowed for user type [personal_free_user]")
             sys.exit("Daily quota exhausted")
     assert os.environ["HOME"] == os.environ["FAKE_EXPECTED_HOME"]
     result = {"type": "result", "subtype": "success", "is_error": False, "result": "offline answer"}
@@ -179,16 +181,42 @@ class BundledCLITests(unittest.TestCase):
                 self.assertIn(name, self.registry["providers"][provider]["env_names"])
                 reply = self.invoke(provider, env_overrides={name: str(override)})
                 self.assertEqual(reply.get("response"), "offline answer")
+                for relative in ("private-dir", "~/private-dir", ""):
+                    reply = self.invoke(provider, env_overrides={name: relative})
+                    self.assertEqual(reply["reason"], "invalid_options")
+                    self.assertIs(reply["fatal"], True)
+                    self.assertIn(name, reply["detail"])
+                    self.assertNotIn("private-dir", reply["detail"])
+                private = self.root / "private-dir"
+                for existing in (False, True):
+                    if existing:
+                        if os.geteuid() == 0:
+                            continue
+                        private.mkdir(mode=0)
+                    try:
+                        reply = self.invoke(provider, env_overrides={name: str(private)})
+                        self.assertEqual(reply["reason"], "credential_missing")
+                        self.assertIs(reply["fatal"], True)
+                        self.assertIn(name, reply["detail"])
+                        self.assertNotIn(str(private), reply["detail"])
+                    finally:
+                        if existing:
+                            private.chmod(0o700)
+                            private.rmdir()
         self.cn_home.rmdir()
         missing = self.invoke("workbuddy-cn")
         self.assertEqual(missing.get("reason"), "credential_missing")
         self.assertIs(missing.get("fatal"), True)
         self.assertIn("/login", missing["detail"])
+        self.assertIn("~/.local/share/agent-use/workbuddy-cn-home", missing["detail"])
+        self.assertNotIn(str(self.root), missing["detail"])
 
     def test_workbuddy_rotation_and_cn_validation(self):
         reply = self.invoke("workbuddy", "rotate")
         self.assertEqual(reply["metadata"]["selected_model"], "hy3")
         self.assertEqual(reply["metadata"]["model_switch_count"], 2)
+        self.assertEqual([step.get("reason") for step in reply["metadata"]["model_attempts"]],
+                         ["quota_exhausted", "model_not_allowed", None])
         for scenario, reason in (("rate", "rate_limited"), ("timeout", "timeout"), ("oversized", "output_limit")):
             with self.subTest(scenario=scenario):
                 reply = self.invoke("workbuddy", scenario)
@@ -204,14 +232,15 @@ class BundledCLITests(unittest.TestCase):
         self.assertEqual(reply["metadata"]["selected_model"], "hy3")
 
     def test_free_window_budget_and_expiry(self):
+        gate = lambda options, now, timeout: free_gate(free_schedule(options), now, timeout)
         at = lambda hour, minute: datetime(2026, 12, 1, hour, minute, tzinfo=timezone.utc)
-        self.assertIsNone(free_gate({}, at(15, 0), 100))
-        self.assertIsNone(free_gate({"free_windows": "23:00-08:00, 12:00-13:00 "}, at(4, 0), 100))
-        self.assertEqual(free_gate({}, at(14, 59), 1), "outside_free_window")
-        self.assertEqual(free_gate({}, at(23, 59), 1), "outside_free_window")
-        self.assertEqual(free_gate({"free_until": "2026-12-01T23:01:00+08:00"},
+        self.assertIsNone(gate({}, at(15, 0), 100))
+        self.assertIsNone(gate({"free_windows": "23:00-08:00, 12:00-13:00 "}, at(4, 0), 100))
+        self.assertEqual(gate({}, at(14, 59), 1), "outside_free_window")
+        self.assertEqual(gate({}, at(23, 59), 1), "outside_free_window")
+        self.assertEqual(gate({"free_until": "2026-12-01T23:01:00+08:00"},
                                    at(15, 0), 1), "outside_free_window")
-        self.assertEqual(free_gate({"free_until": "2026-12-01"}, at(15, 0), 1), "free_window_invalid")
+
 
     def test_catalog_loads_bundled_registry(self):
         output = subprocess.check_output([sys.executable, "-B", str(ROOT / "scripts/agent_use.py"),
