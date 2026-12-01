@@ -13,7 +13,7 @@ Start with the [README](../README.md) for what problems it solves. This guide co
 
 Run `bash scripts/install.sh` in this checkout and `python3 -B scripts/agent_use.py list` to view routes. The installer preserves existing registries. Pass `--config config/dispatcher.json` to select the bundled registry explicitly. See the [README](../README.md#bundled-adapters) for CLI installation and login.
 
-Pi and OMP support `none`, `ro`, and `rw` and accept an `effort` override. Both receive tasks through stdin. Usage is billed to the user's own account.
+Pi and OMP support `none`, `ro`, and `rw` and accept an `effort` override. Both receive tasks through stdin. WorkBuddy and Qoder support `none` only. They run in an empty temporary directory with tools and hooks disabled, an empty MCP configuration and no session persistence. The CLI enforces these controls. The China WorkBuddy route accepts `hy4-preview` and `hy3` and requires `effort=high`. For `hy4-preview`, the remaining timeout plus 60 seconds must fit within `free_windows` (default `23:00-08:00`, comma-separated) in `free_timezone` (default `Asia/Shanghai`). Set `free_until` to a timezone-aware ISO timestamp or leave it empty for no expiry setting. If the gate closes, the route can skip to configured `hy3`. Each edition restricts `fallback_models` to its configured model pool and rotates only on explicit quota exhaustion. A plain HTTP 429 rate limit ends the route. Current model availability and free eligibility are unverified. Usage is billed to the user's own account.
 
 ### ACP workspaces
 
@@ -30,6 +30,7 @@ isolation is **unverified**. RPC errors such as `-32000` and `-32602` are mapped
 | `credential_missing` | The CLI requires authentication or another credential. |
 | `empty_response` | The CLI returned no usable text. |
 | `free_tier_rejected` | OpenCode upstream rejected free-tier access. |
+| `free_window_invalid` | WorkBuddy free-window configuration is invalid. |
 | `input_limit` | Input or queued client messages exceed the size limit. |
 | `interrupted` | Execution was cancelled or interrupted. The dispatcher stops the fallback chain. |
 | `invalid_access` | The adapter does not support the requested access mode. |
@@ -38,10 +39,13 @@ isolation is **unverified**. RPC errors such as `-32000` and `-32602` are mapped
 | `invalid_model` | The requested model identifier is invalid. |
 | `invalid_protocol` | The adapter envelope, ACP version, or RPC message is invalid. |
 | `invalid_request` | The adapter rejected the protocol, task, or request values. |
+| `model_not_allowed` | The requested model is outside the allowed set. |
 | `network_failed` | The CLI reported a network or upstream connection error. |
 | `output_limit` | Combined stdout and stderr or the Codex response file exceed 4 MiB. |
 | `output_too_large` | Generic CLI stdout or ACP output exceeds its applicable limit. |
+| `outside_free_window` | The remaining WorkBuddy budget does not fit within a free window. |
 | `payment_required` | The service requires payment authorization. |
+| `promotion_expired` | The configured WorkBuddy promotion has expired. |
 | `quota_exhausted` | The account or service usage allowance is exhausted. |
 | `rate_limited` | Requests exceed the service rate limit. |
 | `timeout` | The execution budget expired. |

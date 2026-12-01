@@ -13,7 +13,7 @@
 
 在当前仓库运行 `bash scripts/install.sh`，再运行 `python3 -B scripts/agent_use.py list` 查看可选路由。已有注册表会保留，仍可通过 `--config config/dispatcher.json` 显式使用内置注册表。各 CLI 的安装和登录方式见 [README](../README.zh-CN.md#内置接入件)。
 
-Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过 stdin 传入。费用由用户账号承担。
+Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过 stdin 传入。WorkBuddy 和 Qoder 仅支持 `none`，使用空临时目录、关闭工具和 hooks、空 MCP 和无会话持久化。隔离策略由 CLI 实施。WorkBuddy 国内版仅接受 `hy4-preview` 和 `hy3`，且 `effort` 必须为 `high`。其中 `hy4-preview` 要求整个剩余超时预算加 60 秒都落在 `free_timezone`（默认 `Asia/Shanghai`）的 `free_windows`（默认 `23:00-08:00`，支持逗号分隔）。可用带时区的 ISO 时间设置 `free_until`；空字符串表示不设截止日。窗口外可以跳到配置的 `hy3`。各版本的 `fallback_models` 限于各自模型池，仅在明确额度耗尽时按序轮换，单纯的 HTTP 429 限流会结束该路由。免费资格和当前模型可用性未核实，费用由用户账号承担。
 
 ### ACP 工作区
 
@@ -29,6 +29,7 @@ Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过
 | `credential_missing` | CLI 需要登录或其他凭证。 |
 | `empty_response` | CLI 未返回可用文本。 |
 | `free_tier_rejected` | OpenCode 上游拒绝免费层访问。 |
+| `free_window_invalid` | WorkBuddy 免费时段配置无效。 |
 | `input_limit` | 输入或待发送的客户端消息超过大小上限。 |
 | `interrupted` | 执行已取消或中断，调度器停止整条回退链。 |
 | `invalid_access` | 适配器不支持请求的访问模式。 |
@@ -37,10 +38,13 @@ Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过
 | `invalid_model` | 请求的模型标识无效。 |
 | `invalid_protocol` | 适配器回复封装、ACP 版本或 RPC 消息无效。 |
 | `invalid_request` | 适配器拒绝了协议、任务或请求字段。 |
+| `model_not_allowed` | 请求的模型不在允许列表中。 |
 | `network_failed` | CLI 报告网络或上游连接错误。 |
 | `output_limit` | 标准输出与标准错误合计超过 4 MiB，或 Codex 回复文件超过 4 MiB。 |
 | `output_too_large` | 通用 CLI 包装器的标准输出或 ACP 输出超限。 |
+| `outside_free_window` | WorkBuddy 剩余预算无法落在免费时段内。 |
 | `payment_required` | 服务需要付款授权。 |
+| `promotion_expired` | 配置的 WorkBuddy 优惠期已结束。 |
 | `quota_exhausted` | 账号或服务额度已用完。 |
 | `rate_limited` | 请求超过服务速率限制。 |
 | `timeout` | 执行超时。 |

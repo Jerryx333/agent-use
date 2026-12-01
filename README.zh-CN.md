@@ -68,8 +68,11 @@ printf '%s' '{"version":1,"task":"hello","profile":"fallback-demo","expect_exact
 | `opencode-acp` | [OpenCode](https://opencode.ai/docs/acp/) | 内置 Zen 免费路由可免登录 |
 | `pi` | [Pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) | 启动 `pi` 后用 `/login` 登录所选模型服务 |
 | `omp` | [Oh My Pi](https://github.com/can1357/oh-my-pi) | 启动 `omp` 后用 `/login` 登录所选模型服务 |
+| `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | 启动 `codebuddy` 后执行 `/login`，或设置 `CODEBUDDY_API_KEY` |
+| `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | 用 `CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy` 启动后执行 `/login`，或设置国内版 `CODEBUDDY_API_KEY` |
+| `qoder` | [Qoder CLI](https://docs.qoder.com/cli/authentication) (`qodercli`) | 启动 `qodercli` 后执行 `/login`，或设置 `QODER_PERSONAL_ACCESS_TOKEN` |
 
-默认顺序为 Codex → Claude → OpenCode。用 `*-only` profile 选择单个接入件。Pi 和 OMP 省略模型时使用各自 CLI 默认值。其他选项见[使用指南](docs/guide.zh-CN.md#内置接入件)。
+默认顺序为 Codex → Claude → OpenCode。用 `*-only` profile 选择单个接入件。Pi、OMP 和 Qoder 省略模型时使用各自 CLI 默认值。国内 WorkBuddy 的时段闸门及其他选项见[使用指南](docs/guide.zh-CN.md#内置接入件)。
 
 ```bash
 printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","profile":"codex-only"}' |

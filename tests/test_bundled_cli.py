@@ -1,5 +1,6 @@
 """Exercise the bundled registrations against local fake executables."""
 
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "adapters"))
+from workbuddy_adapter import free_gate
 
 FAKE = '''
 import json
@@ -23,32 +26,66 @@ provider = os.environ["FAKE_PROVIDER"]
 if scenario == "timeout":
     time.sleep(30)
 if scenario == "auth":
-    sys.exit("No API key found for the selected model.")
+    if provider in ("pi", "omp"):
+        sys.exit("No API key found for the selected model.")
+    if provider == "workbuddy":
+        print("Authentication required. Please use /login command to sign in to your account")
+        sys.exit(0)
+    sys.exit("Not logged in. Please run /login")
+if scenario == "oversized":
+    sys.stdout.write("x" * (4 * 1024 * 1024 + 1))
+    sys.exit(0)
 if scenario == "rate":
     sys.exit("HTTP 429")
 if scenario == "quota":
     sys.exit("Daily quota exhausted")
-access = os.environ["FAKE_ACCESS"]
-assert "--literal task" not in args
-assert sys.stdin.read() == "--literal task"
-if access == "none":
-    assert "--no-tools" in args and not list(Path.cwd().iterdir())
-else:
-    assert Path("marker").is_file() and "--no-tools" not in args
-    if access == "ro":
-        assert args[args.index("--tools") + 1] in ("read,grep,find,ls", "read,grep,glob")
+if provider in ("pi", "omp"):
+    access = os.environ["FAKE_ACCESS"]
+    assert "--literal task" not in args
+    assert sys.stdin.read() == "--literal task"
+    if access == "none":
+        assert "--no-tools" in args and not list(Path.cwd().iterdir())
     else:
-        assert "--tools" not in args
-        assert ("--auto-approve" in args) == (provider == "omp")
-assert ("--model" in args) == (scenario == "explicit_model")
-assert "--no-session" in args and "--no-extensions" in args and "--no-skills" in args
-print(json.dumps({"type": "agent_end", "messages": [{"role": "assistant", "stopReason": "stop",
-     "content": [{"type": "text", "text": "offline answer"}]}]}))
+        assert Path("marker").is_file() and "--no-tools" not in args
+        if access == "ro":
+            assert args[args.index("--tools") + 1] in ("read,grep,find,ls", "read,grep,glob")
+        else:
+            assert "--tools" not in args
+            assert ("--auto-approve" in args) == (provider == "omp")
+    assert ("--model" in args) == (scenario == "explicit_model")
+    assert "--no-session" in args and "--no-extensions" in args and "--no-skills" in args
+    print(json.dumps({"type": "agent_end", "messages": [{"role": "assistant", "stopReason": "stop",
+         "content": [{"type": "text", "text": "offline answer"}]}]}))
+else:
+    assert sys.stdin.read() == "--literal task"
+    mcp_config = args[args.index("--mcp-config") + 1]
+    assert args[args.index("--tools") + 1] == ""
+    assert args[args.index("--setting-sources") + 1] == ""
+    assert json.loads(args[args.index("--settings") + 1])["disableAllHooks"]
+    assert {"-p", "--strict-mcp-config", "--no-session-persistence"} <= set(args)
+    assert args[args.index("--max-turns") + 1] == "1"
+    if provider == "qoder":
+        config_path = Path(mcp_config)
+        assert config_path.is_absolute() and config_path.parent == Path.cwd()
+        assert list(Path.cwd().iterdir()) == [config_path]
+        assert json.loads(config_path.read_text()) == {"mcpServers": {}}
+        assert args[args.index("-o") + 1] == "json"
+        assert args[args.index("--permission-mode") + 1] == "dont_ask"
+    else:
+        assert not list(Path.cwd().iterdir())
+        assert json.loads(mcp_config) == {"mcpServers": {}}
+        assert args[args.index("--output-format") + 1] == "json"
+        assert args[args.index("--permission-mode") + 1] == "dontAsk"
+        assert args[args.index("--effort") + 1] == ("high" if provider.endswith("-cn") else "max")
+        assert os.environ["CODEBUDDY_INTERNET_ENVIRONMENT"] == ("internal" if provider.endswith("-cn") else "public")
+        if scenario == "rotate" and args[args.index("--model") + 1] != "hy3":
+            sys.exit("Daily quota exhausted")
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "offline answer"}))
 '''
 
 
 class BundledCLITests(unittest.TestCase):
-    providers = ("pi", "omp")
+    providers = ("pi", "omp", "workbuddy", "workbuddy-cn", "qoder")
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -68,7 +105,7 @@ class BundledCLITests(unittest.TestCase):
         spec = self.registry["providers"][provider]
         command = [arg.replace("{python}", sys.executable).replace("{config_dir}", str(ROOT / "config"))
                    for arg in spec["command"]]
-        model = spec["default_model"]
+        model = "hy3" if provider == "workbuddy-cn" else spec["default_model"]
         request = {"task_file": str(self.task), "model": model, "timeout": 0.2 if scenario == "timeout" else 4,
                    "access": access, "workdir": str(self.work) if access != "none" else None,
                    "options": spec["options"], **overrides}
@@ -100,6 +137,34 @@ class BundledCLITests(unittest.TestCase):
                 with self.subTest(provider=provider, access=access):
                     result = self.invoke(provider, "explicit_model", access=access, model="test-model")
                     self.assertEqual(result.get("response"), "offline answer")
+
+    def test_workbuddy_rotation_and_cn_validation(self):
+        reply = self.invoke("workbuddy", "rotate")
+        self.assertEqual(reply["metadata"]["selected_model"], "hy3")
+        self.assertEqual(reply["metadata"]["model_switch_count"], 2)
+        for scenario, reason in (("rate", "rate_limited"), ("timeout", "timeout"), ("oversized", "output_limit")):
+            with self.subTest(scenario=scenario):
+                reply = self.invoke("workbuddy", scenario)
+                self.assertEqual(reply["reason"], reason)
+                self.assertEqual(reply["metadata"]["model_attempts"], [
+                    {"requested_model": "deepseek-v4.1-flash", "state": "failed", "reason": reason},
+                ])
+        self.assertEqual(self.invoke("workbuddy-cn", model="paid-model")["reason"], "model_not_allowed")
+        self.assertEqual(self.invoke("workbuddy-cn", options={"effort": "max"})["reason"], "invalid_effort")
+        reply = self.invoke("workbuddy-cn", model="hy4-preview", options={
+            "free_until": "2026-01-01T00:00:00+08:00"})
+        self.assertEqual(reply["metadata"]["model_attempts"][0]["reason"], "promotion_expired")
+        self.assertEqual(reply["metadata"]["selected_model"], "hy3")
+
+    def test_free_window_budget_and_expiry(self):
+        at = lambda hour, minute: datetime(2026, 12, 1, hour, minute, tzinfo=timezone.utc)
+        self.assertIsNone(free_gate({}, at(15, 0), 100))
+        self.assertIsNone(free_gate({"free_windows": "23:00-08:00, 12:00-13:00 "}, at(4, 0), 100))
+        self.assertEqual(free_gate({}, at(14, 59), 1), "outside_free_window")
+        self.assertEqual(free_gate({}, at(23, 59), 1), "outside_free_window")
+        self.assertEqual(free_gate({"free_until": "2026-12-01T23:01:00+08:00"},
+                                   at(15, 0), 1), "outside_free_window")
+        self.assertEqual(free_gate({"free_until": "2026-12-01"}, at(15, 0), 1), "free_window_invalid")
 
     def test_catalog_loads_bundled_registry(self):
         output = subprocess.check_output([sys.executable, "-B", str(ROOT / "scripts/agent_use.py"),

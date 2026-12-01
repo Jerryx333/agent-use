@@ -68,8 +68,11 @@ Run `bash scripts/install.sh` in this checkout to install the skill and link the
 | `opencode-acp` | [OpenCode](https://opencode.ai/docs/acp/) | Bundled free Zen route can run without login |
 | `pi` | [Pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) | Start `pi`, then `/login` for your provider |
 | `omp` | [Oh My Pi](https://github.com/can1357/oh-my-pi) | Start `omp`, then `/login` for your provider |
+| `workbuddy` | [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | Start `codebuddy`, then `/login`, or set `CODEBUDDY_API_KEY` |
+| `workbuddy-cn` | [CodeBuddy Code](https://www.workbuddy.cn/docs/cli/installation) (`@tencent-ai/codebuddy-code`) | Start `CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy`, then `/login`, or set a China `CODEBUDDY_API_KEY` |
+| `qoder` | [Qoder CLI](https://docs.qoder.com/cli/authentication) (`qodercli`) | Start `qodercli`, then `/login`, or set `QODER_PERSONAL_ACCESS_TOKEN` |
 
-The default order is Codex → Claude → OpenCode. Select an individual route with its `*-only` profile. Pi and OMP use their CLI model defaults when omitted. See [the usage guide](docs/guide.md#bundled-adapters) for options.
+The default order is Codex → Claude → OpenCode. Select an individual route with its `*-only` profile. Pi, OMP and Qoder use their CLI model defaults when omitted. See [the usage guide](docs/guide.md#bundled-adapters) for options, including the China WorkBuddy time gate.
 
 ```bash
 printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","profile":"codex-only"}' |

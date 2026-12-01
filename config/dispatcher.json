@@ -167,6 +167,65 @@
       "env_names": [
         "OMP_BIN"
       ]
+    },
+    "workbuddy": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/workbuddy_adapter.py",
+        "intl"
+      ],
+      "enabled": true,
+      "default_model": "deepseek-v4.1-flash",
+      "timeout": 180,
+      "options": {
+        "effort": "max",
+        "fallback_models": "deepseek-v4.1-flash,hy4-preview,hy3"
+      },
+      "tool_policy": "disabled",
+      "env_names": [
+        "CODEBUDDY_BIN",
+        "CODEBUDDY_API_KEY"
+      ]
+    },
+    "workbuddy-cn": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/workbuddy_adapter.py",
+        "cn"
+      ],
+      "enabled": true,
+      "default_model": "hy4-preview",
+      "timeout": 180,
+      "options": {
+        "effort": "high",
+        "fallback_models": "hy4-preview,hy3",
+        "free_timezone": "Asia/Shanghai",
+        "free_windows": "23:00-08:00",
+        "free_until": ""
+      },
+      "tool_policy": "disabled",
+      "env_names": [
+        "CODEBUDDY_BIN",
+        "CODEBUDDY_API_KEY"
+      ]
+    },
+    "qoder": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/qoder_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": null,
+      "timeout": 180,
+      "options": {},
+      "tool_policy": "disabled",
+      "env_names": [
+        "QODERCLI_BIN",
+        "QODER_PERSONAL_ACCESS_TOKEN"
+      ]
     }
   },
   "profiles": {
@@ -205,6 +264,15 @@
     ],
     "omp-only": [
       "omp"
+    ],
+    "workbuddy-only": [
+      "workbuddy"
+    ],
+    "workbuddy-cn-only": [
+      "workbuddy-cn"
+    ],
+    "qoder-only": [
+      "qoder"
     ]
   }
 }

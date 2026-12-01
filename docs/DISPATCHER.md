@@ -269,12 +269,15 @@ resend failed runs; inspect the cause and use a new output directory when retryi
 | `cli_adapter_failed` | adapter | Unexpected CLI wrapper exception | No | Inspect wrapper inputs and local runtime |
 | `empty_response` | adapter | The CLI returned no usable text. | No | Inspect the route and request |
 | `free_tier_rejected` | adapter | OpenCode upstream rejected free-tier access. | Single route | Inspect the route and request |
+| `free_window_invalid` | adapter | WorkBuddy free-window configuration is invalid. | Single route | Inspect the route and request |
 | `invalid_access` | adapter | The adapter does not support the requested access mode. | Single route | Inspect the route and request |
 | `invalid_effort` | adapter | The adapter does not support the requested effort. | Single route | Inspect the route and request |
 | `invalid_fallback_models` | adapter | The fallback model list is malformed or contains disallowed models. | Single route | Inspect the route and request |
 | `invalid_model` | adapter | The requested model identifier is invalid. | No | Inspect the route and request |
 | `invalid_request` | adapter | The adapter rejected the protocol, task, or request values. | Single route | Inspect the route and request |
 | `network_failed` | adapter | The CLI reported a network or upstream connection error. | No | Inspect the route and request |
+| `outside_free_window` | adapter | The remaining WorkBuddy budget does not fit within a free window. | No | Inspect the route and request |
+| `promotion_expired` | adapter | The configured WorkBuddy promotion has expired. | No | Inspect the route and request |
 | `tool_use_rejected` | adapter | Tool rejection left no usable final response. | No | Inspect the route and request |
 | `unsupported_options` | adapter | The adapter received unsupported options. | No | Inspect the route and request |
 | `upstream_failed` | adapter | The CLI or service failed without a more specific classification. | No | Inspect the route and request |
@@ -360,5 +363,6 @@ installs adapters automatically, or enforces an adapter's tool-policy declaratio
 时间使用带时区且完整到秒的 ISO 格式，核心统一成 UTC 毫秒格式；兼容数字 Unix 秒（不是相对秒）。无时区、不完整或越界时间会丢弃该项。
 `tool` 为 1–128 字符无空白短字符串；`input` 截至 2000 字符。可选布尔 `edit` 仅表示确认已修改文件；`rejected` 表示调用被拒绝。OpenCode 无工具模式仍记录被拒绝的调用并标记 `rejected: true`。
 每个适配器及核心分别限制最多 2000 项、JSON 编码后最多 1 MiB（使用 ASCII 转义后的 UTF-8 字节数保守计量），超过预算丢弃后续项，并在 metadata / attempt 中标记 `trajectory_truncated: true`。
+WorkBuddy 按原始行解析，跳过空行和普通日志；verbose 流使用有界收集，超量轨迹降级截断，继续收取最终 result。单个 result 超过 8 MiB 仍报 output_limit。
 换模型、重试时已采集的轨迹按顺序合并在同一文件。`trajectory.jsonl` 使用独占临时文件、0600 权限和原子替换；拒绝符号链接尝试目录，目标链接仅替换链接本身。status.json 不重复保存轨迹正文。
 调度 attempt 的 `transcript_path` 为绝对路径，失败尝试也可能包含该路径。无有效项或写入失败省略路径，不改变正文、状态或 usage。轨迹只含工具输入，不保留 CLI 会话；调用方应避免在输入中包含凭据。
