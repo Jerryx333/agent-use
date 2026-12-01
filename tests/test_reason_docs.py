@@ -30,8 +30,8 @@ def reason_literals(source):
                 if isinstance(key, ast.Constant) and key.value == "reason":
                     found.update(assigned_literals(value))
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id == "ProcessError" and node.args:
-                found.update(literals(node.args[0]))
+            if isinstance(node.func, ast.Name) and node.func.id in {"ProcessError", "Failure", "fail", "failed"} and node.args:
+                found.update(assigned_literals(node.args[0]))
             for keyword in node.keywords:
                 if keyword.arg == "reason":
                     found.update(assigned_literals(keyword.value))
@@ -44,6 +44,10 @@ def reason_literals(source):
                     and target.slice.value == "reason"):
                     if node.value is not None:
                         found.update(assigned_literals(node.value))
+        elif isinstance(node, ast.Return) and isinstance(node.value, ast.Tuple) and len(node.value.elts) == 2:
+            reason, fatal = node.value.elts
+            if isinstance(fatal, ast.Constant) and type(fatal.value) is bool:
+                found.update(assigned_literals(reason))
         elif isinstance(node, ast.FunctionDef) and node.name == "classify_failure":
             # Includes recognized categories and literal (reason, fatal) returns.
             found.update(literals(node) - {"category"})
@@ -56,7 +60,7 @@ class ReasonDocumentationTests(unittest.TestCase):
         vocabulary = document.split("## Reason codes\n", 1)[1].split("## Artifacts and reuse", 1)[0]
         rows = set(re.findall(r"^\| `([a-z][a-z0-9_]{0,63})` \|", vocabulary, re.M))
         found = set()
-        for directory in ("scripts", "examples"):
+        for directory in ("scripts", "examples", "adapters"):
             for path in (ROOT / directory).rglob("*.py"):
                 reasons = reason_literals(path.read_text())
                 self.assertFalse(reasons - rows, f"{path.relative_to(ROOT)}: undocumented {sorted(reasons - rows)}")

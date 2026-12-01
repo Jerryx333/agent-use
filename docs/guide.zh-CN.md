@@ -9,6 +9,45 @@
 - **registry（注册表）**：列出提供方及其运行方式的 JSON 配置。
 - **profile（配置组合）**：一组按尝试顺序排列的提供方。
 
+## 内置接入件
+
+在当前仓库运行 `bash scripts/install.sh`，再运行 `python3 -B scripts/agent_use.py list` 查看可选路由。已有注册表会保留，仍可通过 `--config config/dispatcher.json` 显式使用内置注册表。各 CLI 的安装和登录方式见 [README](../README.zh-CN.md#内置接入件)。
+
+Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过 stdin 传入。费用由用户账号承担。
+
+### ACP 工作区
+
+显式选择 `opencode-acp-only`。只读模式只批准 `allow_once`，同时核验 `locations` 和 `rawInput` 中的路径。读写模式可以以当前用户身份执行任意命令。外部插件隔离未核实。RPC 错误例如 `-32000` 和 `-32602` 会按适配器协议归类。
+
+### 接入件原因码
+
+| 原因 | 含义 |
+| --- | --- |
+| `adapter_io_failed` | 适配器 I/O 或进程清理失败。 |
+| `cli_not_found` | 配置的 CLI 可执行文件缺失。 |
+| `cli_unavailable` | CLI 因其他系统原因无法启动。 |
+| `credential_missing` | CLI 需要登录或其他凭证。 |
+| `empty_response` | CLI 未返回可用文本。 |
+| `free_tier_rejected` | OpenCode 上游拒绝免费层访问。 |
+| `input_limit` | 输入或待发送的客户端消息超过大小上限。 |
+| `interrupted` | 执行已取消或中断，调度器停止整条回退链。 |
+| `invalid_access` | 适配器不支持请求的访问模式。 |
+| `invalid_effort` | 适配器不支持请求的推理力度。 |
+| `invalid_fallback_models` | 备选模型列表格式错误或包含不允许的模型。 |
+| `invalid_model` | 请求的模型标识无效。 |
+| `invalid_protocol` | 适配器回复封装、ACP 版本或 RPC 消息无效。 |
+| `invalid_request` | 适配器拒绝了协议、任务或请求字段。 |
+| `network_failed` | CLI 报告网络或上游连接错误。 |
+| `output_limit` | 标准输出与标准错误合计超过 4 MiB，或 Codex 回复文件超过 4 MiB。 |
+| `output_too_large` | 通用 CLI 包装器的标准输出或 ACP 输出超限。 |
+| `payment_required` | 服务需要付款授权。 |
+| `quota_exhausted` | 账号或服务额度已用完。 |
+| `rate_limited` | 请求超过服务速率限制。 |
+| `timeout` | 执行超时。 |
+| `tool_use_rejected` | 拒绝工具调用后没有可用的最终回复。 |
+| `unsupported_options` | 适配器收到不支持的选项。 |
+| `upstream_failed` | CLI 或服务失败，无法进一步归类。 |
+
 ## 运行产物
 
 命令退出码为 0 时，进度写到 stderr，JSON 结果写到 stdout。下面是结果中的部分字段：
@@ -43,7 +82,7 @@ cat runs/hello/status.json
 
 ## Workspace 工具访问
 
-默认 `access: "none"` 保持纯文本行为，workspace 适配器必须硬禁工具。`tool_policy` 可取 `disabled`、`guarded`、`unknown`、`workspace`。只有声明为 `workspace` 的提供方可处理 `ro`/`rw`，其他路由被过滤，全部过滤后报错。内置供应商注册保持不变。
+默认 `access: "none"` 表示调用方未提供工作区，workspace 适配器必须硬禁工具。Codex 属于 `guarded`，只读沙箱仍允许读取文件。需要保证工具禁用时，启用 `require_no_tools` 并选择兼容的配置组合。`tool_policy` 可取 `disabled`、`guarded`、`unknown`、`workspace`。只有声明为 `workspace` 的提供方可处理 `ro`/`rw`，其他路由被过滤，全部过滤后报错。
 
 使用支持 workspace 的注册表时，可向 JSON 入口提交 `{"version":1,"task":"评审仓库","workdir":"./repo","access":"ro"}`，或执行 `python3 -B scripts/run_agent.py task.txt runs/review --workdir ./repo --access ro`。`workdir` 必须是已存在目录，并解析为绝对路径；`ro`/`rw` 时必填，`none` 时禁止传入。workspace 访问与 `require_no_tools` / `--require-no-tools` 冲突；`none` 时该约束接受 `disabled` 和 `workspace`。
 
@@ -78,7 +117,7 @@ README 中的 `tr` 示例，`list`、`validate`、`run` 三个命令的退出码
 
 ## 私有适配器
 
-公开核心保持通用。针对具体服务的适配器和注册表放在独立目录或私有仓库，例如 `~/my-adapters/`。这个私有 overlay 是单独选中的注册表，不会自动与内置注册表合并。通过 `--config`、`AGENT_USE_CONFIG` 或前述用户注册表路径选择它；用户位置也可以放软链。
+自定义适配器和注册表放在独立目录或私有仓库，例如 `~/my-adapters/`。这个私有 overlay 是单独选中的注册表，不会自动与内置注册表合并。通过 `--config`、`AGENT_USE_CONFIG` 或前述用户注册表路径选择它；用户位置也可以放软链。
 
 在命令数组中，用 `["{python}", "-B", "{config_dir}/adapter.py"]` 引用私有适配器。`{config_dir}` 是注册表解析软链后的真实所在目录，`{python}` 和 `{repo}` 仍然可用。详见[协议中的私有适配器说明](DISPATCHER.md#private-adapters)。
 

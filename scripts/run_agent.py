@@ -71,6 +71,27 @@ def provider_environment(route):
             if (name in names or name.startswith(prefixes)) and not dangerous_environment_name(name)}
 
 
+def record_model_attempts(metadata, record):
+    if not isinstance(metadata, dict):
+        return
+    model_attempts = metadata.get("model_attempts")
+    if isinstance(model_attempts, list):
+        record["model_attempts"] = []
+        for step in model_attempts[:12]:
+            if not isinstance(step, dict):
+                continue
+            safe = {}
+            for name in ("requested_model", "state", "reason"):
+                value = step.get(name)
+                if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:/-]{1,256}", value):
+                    safe[name] = value
+            if type(step.get("elapsed_s")) in {int, float} and 0 <= step["elapsed_s"] < float("inf"):
+                safe["elapsed_s"] = step["elapsed_s"]
+            credits = step.get("credits")
+            if type(credits) in {int, float} and 0 <= credits < float("inf"):
+                safe["credits"] = credits
+            record["model_attempts"].append(safe)
+
 
 def attempt(provider, task, directory, timeout, expected, route=None, workdir=None, access="none"):
     started = time.monotonic()
@@ -95,6 +116,7 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
             if "fatal" in reply and not isinstance(reply["fatal"], bool):
                 raise ProcessError("invalid_protocol")
             record["reason"] = reason
+            record_model_attempts(reply.get("metadata"), record)
             detail = reply.get("detail")
             if isinstance(detail, str):
                 record["detail"] = sanitize_detail(detail)
@@ -124,23 +146,7 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
             record["usage"] = {name: value for name, value in usage.items() if
                 name in {"input_tokens", "output_tokens", "thinking_tokens", "cache_read_tokens", "cache_write_tokens", "total_tokens"}
                 and type(value) is int and value >= 0}
-        model_attempts = metadata.get("model_attempts")
-        if isinstance(model_attempts, list):
-            record["model_attempts"] = []
-            for step in model_attempts[:12]:
-                if not isinstance(step, dict):
-                    continue
-                safe = {}
-                for name in ("requested_model", "state", "reason"):
-                    value = step.get(name)
-                    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:/-]{1,256}", value):
-                        safe[name] = value
-                if type(step.get("elapsed_s")) in {int, float} and 0 <= step["elapsed_s"] < float("inf"):
-                    safe["elapsed_s"] = step["elapsed_s"]
-                credits = step.get("credits")
-                if type(credits) in {int, float} and 0 <= credits < float("inf"):
-                    safe["credits"] = credits
-                record["model_attempts"].append(safe)
+        record_model_attempts(metadata, record)
         return record, content, False
     except (Exception, KeyboardInterrupt, SystemExit) as error:
         reason, fatal = (error.category, False) if isinstance(error, ProcessError) else classify_failure(error)

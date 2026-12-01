@@ -11,6 +11,5 @@ relevant tests for behavior changes, and keep documentation consistent with the
 implemented protocol. Never include credentials or personal data in fixtures,
 logs, or examples.
 
-This repository accepts only provider-neutral, general-purpose adapters.
-Adapters for specific vendors or services should live in separate repositories.
+Keep provider-specific behavior in `adapters/` and keep the dispatcher protocol generic.
 See the [adapter guide](docs/ADAPTERS.md) for integration and validation steps.

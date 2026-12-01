@@ -19,7 +19,6 @@ Hand a task to any AI model you can run in a terminal, with one command. If one 
 
 ## Related projects
 
-- [agent-use-adapters](https://github.com/Jerryx333/agent-use-adapters): ready-made adapters for common CLIs, so you can hand tasks to the ones you are already logged in to.
 - [aiw](https://github.com/Jerryx333/aiw): lets an AI coding assistant's main session hand off routine work such as reading code, running commands and drafting to other models; it uses agent-use to connect more models.
 
 ## Questions you may have
@@ -57,7 +56,25 @@ The result includes `"state": "staged_for_review"` and `"accepted": false`. Now 
 printf '%s' '{"version":1,"task":"hello","profile":"fallback-demo","expect_exact":"echo: hello"}' | python3 -B scripts/agent_use.py run --config config/dispatcher.json
 ```
 
-To use real models: if you are logged in to common CLIs, install [agent-use-adapters](https://github.com/Jerryx333/agent-use-adapters) and run your first task in 30 seconds; for other command-line tools, see the next section. For what each file in the output directory holds, see the [guide](docs/guide.md#run-artifacts).
+## Bundled adapters
+
+Run `bash scripts/install.sh` in this checkout to install the skill and link the bundled registry. The installer preserves existing registries. Install and authenticate the CLI you want to use. Calls use your account and its quota, and you pay any charges.
+
+| Provider | CLI to install | Sign in |
+| --- | --- | --- |
+| `codex` | [Codex CLI](https://developers.openai.com/codex/cli) | `codex login` |
+| `claude` | [Claude Code](https://code.claude.com/docs/en/setup) | Start `claude`, then `/login` |
+| `opencode` | [OpenCode](https://opencode.ai/docs/) | Free Zen models can run without login |
+| `opencode-acp` | [OpenCode](https://opencode.ai/docs/acp/) | Bundled free Zen route can run without login |
+| `pi` | [Pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) | Start `pi`, then `/login` for your provider |
+| `omp` | [Oh My Pi](https://github.com/can1357/oh-my-pi) | Start `omp`, then `/login` for your provider |
+
+The default order is Codex → Claude → OpenCode. Select an individual route with its `*-only` profile. Pi and OMP use their CLI model defaults when omitted. See [the usage guide](docs/guide.md#bundled-adapters) for options.
+
+```bash
+printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","profile":"codex-only"}' |
+  python3 -B scripts/agent_use.py run --config config/dispatcher.json
+```
 
 ## Connect your own command-line tool
 
@@ -110,4 +127,4 @@ Run them from the repository root. Without `--config`, the registry is chosen by
 
 ## Contributing
 
-Run the offline tests and shell checks from the repository root: `bash scripts/test.sh`. Modules run in parallel with `max(1, CPUs // 4)` workers by default; `-j N` is capped at `max(1, CPUs // 2)`. The runner attempts to lower priority to nice 10; `--durations` shows the slowest 10 cases. All cases are lightweight and offline; there is no heavy-test switch. Submit changes through PRs. The core stays vendor-neutral; adapters for specific vendors belong in separate repositories. See [CONTRIBUTING.md](CONTRIBUTING.md). License: [Apache-2.0](LICENSE).
+Run the offline tests and shell checks from the repository root: `bash scripts/test.sh`. Modules run in parallel with `max(1, CPUs // 4)` workers by default; `-j N` is capped at `max(1, CPUs // 2)`. The runner attempts to lower priority to nice 10; `--durations` shows the slowest 10 cases. All cases are lightweight and offline; there is no heavy-test switch. Submit changes through PRs. Provider-specific code lives in the bundled adapter directory. See [CONTRIBUTING.md](CONTRIBUTING.md). License: [Apache-2.0](LICENSE).

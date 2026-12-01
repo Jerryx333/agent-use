@@ -9,6 +9,46 @@ Start with the [README](../README.md) for what problems it solves. This guide co
 - **Registry**: the JSON configuration listing providers and how to run them.
 - **Profile**: an ordered list of providers to try.
 
+## Bundled adapters
+
+Run `bash scripts/install.sh` in this checkout and `python3 -B scripts/agent_use.py list` to view routes. The installer preserves existing registries. Pass `--config config/dispatcher.json` to select the bundled registry explicitly. See the [README](../README.md#bundled-adapters) for CLI installation and login.
+
+Pi and OMP support `none`, `ro`, and `rw` and accept an `effort` override. Both receive tasks through stdin. Usage is billed to the user's own account.
+
+### ACP workspaces
+
+Select `opencode-acp-only`. Read-only access approves only `allow_once` and checks paths in `locations` and `rawInput`. ACP rw permits arbitrary commands as the current user. OpenCode starts with isolated temporary configuration and home directories, and external plugin
+isolation is **unverified**. RPC errors such as `-32000` and `-32602` are mapped to adapter reasons.
+
+### Adapter reason codes
+
+| Reason | Meaning |
+| --- | --- |
+| `adapter_io_failed` | Adapter I/O or process cleanup failed. |
+| `cli_not_found` | The configured CLI executable is missing. |
+| `cli_unavailable` | The CLI could not be launched for another OS reason. |
+| `credential_missing` | The CLI requires authentication or another credential. |
+| `empty_response` | The CLI returned no usable text. |
+| `free_tier_rejected` | OpenCode upstream rejected free-tier access. |
+| `input_limit` | Input or queued client messages exceed the size limit. |
+| `interrupted` | Execution was cancelled or interrupted. The dispatcher stops the fallback chain. |
+| `invalid_access` | The adapter does not support the requested access mode. |
+| `invalid_effort` | The adapter does not support the requested effort. |
+| `invalid_fallback_models` | The fallback model list is malformed or contains disallowed models. |
+| `invalid_model` | The requested model identifier is invalid. |
+| `invalid_protocol` | The adapter envelope, ACP version, or RPC message is invalid. |
+| `invalid_request` | The adapter rejected the protocol, task, or request values. |
+| `network_failed` | The CLI reported a network or upstream connection error. |
+| `output_limit` | Combined stdout and stderr or the Codex response file exceed 4 MiB. |
+| `output_too_large` | Generic CLI stdout or ACP output exceeds its applicable limit. |
+| `payment_required` | The service requires payment authorization. |
+| `quota_exhausted` | The account or service usage allowance is exhausted. |
+| `rate_limited` | Requests exceed the service rate limit. |
+| `timeout` | The execution budget expired. |
+| `tool_use_rejected` | Tool rejection left no usable final response. |
+| `unsupported_options` | The adapter received unsupported options. |
+| `upstream_failed` | The CLI or service failed without a more specific classification. |
+
 ## Run artifacts
 
 When a command exits 0, progress goes to stderr and JSON goes to stdout. These are selected fields from that JSON:
@@ -43,7 +83,7 @@ In the `fallback-demo` profile, `fail-demo` deliberately fails; `echo` then succ
 
 ## Workspace access
 
-The default `access: "none"` preserves text-only behavior; workspace adapters hard-disable tools. `tool_policy` accepts `disabled`, `guarded`, `unknown`, and `workspace`. Only providers registered as `workspace` can handle `ro`/`rw`; other routes are filtered out, and an empty result is an error. Existing bundled registrations are unchanged.
+The default `access: "none"` supplies no workspace. Workspace adapters hard-disable tools in this mode. Codex is `guarded` and can still read files under its read-only sandbox. Set `require_no_tools` and choose a compatible profile to require routes that guarantee tools are disabled. `tool_policy` accepts `disabled`, `guarded`, `unknown`, and `workspace`. Only providers registered as `workspace` can handle `ro`/`rw`; other routes are filtered out, and an empty result is an error.
 
 For a workspace-capable registry, submit `{"version":1,"task":"Review this repository","workdir":"./repo","access":"ro"}` to the JSON entry point, or use `python3 -B scripts/run_agent.py task.txt runs/review --workdir ./repo --access ro`. `workdir` must exist and is resolved to an absolute path. It is required for `ro`/`rw` and forbidden for `none`; workspace access conflicts with `require_no_tools` / `--require-no-tools`. With `none`, `require_no_tools` accepts both `disabled` and `workspace`.
 
@@ -78,7 +118,7 @@ Register an argv `command` and `default_model`, then add the provider to a profi
 
 ## Private adapters
 
-Keep the public core general-purpose. Put service-specific adapters and your registry in a separate directory or private repository, such as `~/my-adapters/`. This private overlay is a separately selected registry, not an automatic merge with the bundled one. Select it using `--config`, `AGENT_USE_CONFIG`, or the user registry location described above; a symlink at that location also works.
+Put custom adapters and your registry in a separate directory or private repository, such as `~/my-adapters/`. This private overlay is a separately selected registry, not an automatic merge with the bundled one. Select it using `--config`, `AGENT_USE_CONFIG`, or the user registry location described above; a symlink at that location also works.
 
 In its command array, use `["{python}", "-B", "{config_dir}/adapter.py"]` to refer to a private adapter. `{config_dir}` is the registry's real containing directory after resolving symlinks. `{python}` and `{repo}` remain available. See [Private adapters in the protocol](DISPATCHER.md#private-adapters).
 

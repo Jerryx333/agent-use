@@ -74,15 +74,15 @@ def stop(process, grace=2):
             signal.signal(sig, handler)
 
 
-def _invoke_windows(command, payload, timeout, environment):
+def _capture_windows(command, payload, timeout, environment, cwd):
     # Windows pipes do not work with selectors: a thread per stream, the same byte limit and deadline.
     deadline = time.monotonic() + timeout
     try:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   env=environment, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+                                   env=environment, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
     except OSError:
         raise ProcessError("adapter_unavailable") from None
-    output, lock, state = bytearray(), threading.Lock(), {"received": 0, "over": False}
+    output, errors, lock, state = bytearray(), bytearray(), threading.Lock(), {"received": 0, "over": False}
 
     def read(stream, keep):
         while True:
@@ -94,8 +94,7 @@ def _invoke_windows(command, payload, timeout, environment):
                 if state["received"] > MAX_BYTES:
                     state["over"] = True
                     return
-                if keep:
-                    output.extend(chunk)
+                (output if keep else errors).extend(chunk)
 
     def write():
         try:
@@ -128,13 +127,7 @@ def _invoke_windows(command, payload, timeout, environment):
         if remaining <= 0:
             raise ProcessError("timeout")
         process.wait(timeout=remaining)
-        try:
-            reply = json.loads(output)
-        except (ValueError, UnicodeError):
-            raise ProcessError("invalid_protocol") from None
-        if process.returncode and isinstance(reply, dict) and reply.get("state") != "failed":
-            raise ProcessError("adapter_failed")
-        return reply
+        return bytes(output), bytes(errors), process.returncode
     except subprocess.TimeoutExpired:
         raise ProcessError("timeout") from None
     except OSError:
@@ -152,15 +145,30 @@ def invoke(command, request, timeout, environment=None):
     payload = (json.dumps(request, ensure_ascii=False) + "\n").encode()
     if len(payload) > MAX_BYTES:
         raise ProcessError("input_limit")
+    output, _, returncode = capture(command, payload, timeout, environment)
+    return parse_reply(output, returncode)
+
+
+def parse_reply(output, returncode):
+    try:
+        reply = json.loads(output)
+    except (ValueError, UnicodeError):
+        raise ProcessError("invalid_protocol") from None
+    if returncode and isinstance(reply, dict) and reply.get("state") != "failed":
+        raise ProcessError("adapter_failed")
+    return reply
+
+
+def capture(command, payload, timeout, environment=None, cwd=None):
     if WINDOWS:
-        return _invoke_windows(command, payload, timeout, environment)
+        return _capture_windows(command, payload, timeout, environment, cwd)
     deadline = time.monotonic() + timeout
     try:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   env=environment, start_new_session=True)
+                                   env=environment, cwd=cwd, start_new_session=True)
     except OSError:
         raise ProcessError("adapter_unavailable") from None
-    output = bytearray()
+    output, errors = bytearray(), bytearray()
     received = 0
     try:
         pending = memoryview(payload)
@@ -194,19 +202,12 @@ def invoke(command, request, timeout, environment=None):
                     received += len(chunk)
                     if received > MAX_BYTES:
                         raise ProcessError("output_limit")
-                    if key.data == "stdout":
-                        output.extend(chunk)
+                    (output if key.data == "stdout" else errors).extend(chunk)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ProcessError("timeout")
         process.wait(timeout=remaining)
-        try:
-            reply = json.loads(output)
-        except (ValueError, UnicodeError):
-            raise ProcessError("invalid_protocol") from None
-        if process.returncode and isinstance(reply, dict) and reply.get("state") != "failed":
-            raise ProcessError("adapter_failed")
-        return reply
+        return bytes(output), bytes(errors), process.returncode
     except subprocess.TimeoutExpired:
         raise ProcessError("timeout") from None
     except OSError:

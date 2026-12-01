@@ -102,6 +102,7 @@ class ConfigPathTests(unittest.TestCase):
     def test_symlink_config_dir_and_both_entry_points(self):
         registry = json.loads(self.registry.read_text())
         registry["providers"]["echo"]["command"] = ["{python}", "-B", "{config_dir}/adapter.py"]
+        registry["profiles"]["default"] = ["echo"]
         self.registry.write_text(json.dumps(registry))
         (self.private / "adapter.py").write_bytes((ROOT / "examples/echo_adapter.py").read_bytes())
         self.user_config.symlink_to(self.registry)

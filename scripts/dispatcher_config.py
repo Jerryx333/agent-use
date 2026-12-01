@@ -172,7 +172,8 @@ def load_config(path=None):
             fail("command must be a nonempty argv array; shell commands are not supported")
         if not isinstance(specification.get("enabled", True), bool):
             fail("enabled must be boolean")
-        model_name(specification.get("default_model"))
+        if "default_model" not in specification or specification["default_model"] is not None:
+            model_name(specification.get("default_model"))
         positive_timeout(specification.get("timeout", 60))
         options(specification.get("options", {}))
         if specification.get("tool_policy", "unknown") not in {"disabled", "guarded", "unknown", "workspace"}:
@@ -231,7 +232,7 @@ def resolve(config, profile=None, requested=None, models=None, timeout=None, req
             continue
         if require_no_tools and policy not in {"disabled", "workspace"}:
             fail("selected provider does not guarantee disabled tools; use text-safe or explicitly select a tool-free provider")
-        model = model_name(overrides.get(name, entry.get("model", specification["default_model"])))
+        model = model_name(overrides[name]) if name in overrides else entry.get("model", specification["default_model"])
         budget = positive_timeout(timeout if timeout is not None else entry.get("timeout", specification.get("timeout", 60)))
         settings = {**specification.get("options", {}), **entry.get("options", {})}
         options(settings)

@@ -16,10 +16,11 @@ Locate the repository containing this skill and run commands from its root.
 5. Inspect attempts, response, and artifacts. Independently verify the draft
    against the task requirements; `staged_for_review` is not acceptance.
 
-Use `--config PATH` to select a trusted custom registry. The included `default`
-profile uses an offline echo adapter; `fallback-demo` demonstrates failure then
-success. Implement real integrations as separate registered adapters following
-[the protocol](../../docs/DISPATCHER.md).
+Use `--config PATH` to select a trusted custom registry. The bundled `default`
+profile invokes real Codex, Claude, and OpenCode CLIs in fallback order. A run can
+consume the user's quota or incur charges on their account. Use `echo-only` for
+an offline demonstration or `fallback-demo` to demonstrate failure then success.
+See the [adapter protocol](../../docs/DISPATCHER.md) for integration details.
 
 Keep secrets out of tasks and configuration. Adapters execute with local user
 permissions. Review commands, environment-prefix permissions, and declared tool

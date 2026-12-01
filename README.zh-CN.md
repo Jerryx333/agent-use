@@ -19,7 +19,6 @@
 
 ## 相关项目
 
-- [agent-use-adapters](https://github.com/Jerryx333/agent-use-adapters)：已经写好的常见 CLI 适配器，装上就能把任务交给你已登录的那几家。
 - [aiw](https://github.com/Jerryx333/aiw)：让 AI 编程助手的主会话把读代码、跑命令、起草这类体力活派给别的模型，它用 agent-use 接入更多模型。
 
 ## 你可能会担心的
@@ -57,7 +56,25 @@ cat runs/hello/response.txt
 printf '%s' '{"version":1,"task":"hello","profile":"fallback-demo","expect_exact":"echo: hello"}' | python3 -B scripts/agent_use.py run --config config/dispatcher.json
 ```
 
-想接真模型：已登录常见 CLI 的话，装 [agent-use-adapters](https://github.com/Jerryx333/agent-use-adapters)，30 秒就能跑第一单；用别的命令行工具，见下一节。输出目录里每个文件是什么，见[使用指南](docs/guide.zh-CN.md#运行产物)。
+## 内置接入件
+
+在本仓库运行 `bash scripts/install.sh` 即可安装 skill 和注册表链接。安装保留已有注册表。按下表自行安装 CLI 并登录。所有调用使用你自己的账号，费用和额度由该账号承担。
+
+| Provider | 安装的 CLI | 登录 |
+| --- | --- | --- |
+| `codex` | [Codex CLI](https://developers.openai.com/codex/cli) | `codex login` |
+| `claude` | [Claude Code](https://code.claude.com/docs/en/setup) | 启动 `claude` 后执行 `/login` |
+| `opencode` | [OpenCode](https://opencode.ai/docs/) | Zen 免费模型可免登录 |
+| `opencode-acp` | [OpenCode](https://opencode.ai/docs/acp/) | 内置 Zen 免费路由可免登录 |
+| `pi` | [Pi coding agent](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) | 启动 `pi` 后用 `/login` 登录所选模型服务 |
+| `omp` | [Oh My Pi](https://github.com/can1357/oh-my-pi) | 启动 `omp` 后用 `/login` 登录所选模型服务 |
+
+默认顺序为 Codex → Claude → OpenCode。用 `*-only` profile 选择单个接入件。Pi 和 OMP 省略模型时使用各自 CLI 默认值。其他选项见[使用指南](docs/guide.zh-CN.md#内置接入件)。
+
+```bash
+printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","profile":"codex-only"}' |
+  python3 -B scripts/agent_use.py run --config config/dispatcher.json
+```
 
 ## 接入自己的命令行工具
 
@@ -110,4 +127,4 @@ printf '%s' '{"version":1,"task":"hello","profile":"local","expect_exact":"HELLO
 
 ## 参与贡献
 
-在仓库根目录运行离线测试和 shell 检查：`bash scripts/test.sh`。默认按测试模块并发，进程数为 `max(1, CPU 核数 // 4)`，`-j N` 可调且上限为 `max(1, CPU 核数 // 2)`；入口自动尝试降到 nice 10，`--durations` 显示最慢的 10 个用例。所有用例均为轻量离线测试，没有重用例开关。改动走 PR；核心保持厂商无关，具体厂商的适配器放到独立仓库，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。许可证：[Apache-2.0](LICENSE)。
+在仓库根目录运行离线测试和 shell 检查：`bash scripts/test.sh`。默认按测试模块并发，进程数为 `max(1, CPU 核数 // 4)`，`-j N` 可调且上限为 `max(1, CPU 核数 // 2)`；入口自动尝试降到 nice 10，`--durations` 显示最慢的 10 个用例。所有用例均为轻量离线测试，没有重用例开关。改动走 PR；具体接入逻辑放在本仓库的适配器目录，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。许可证：[Apache-2.0](LICENSE)。

@@ -43,11 +43,137 @@
       "default_model": "upper-1",
       "timeout": 60,
       "tool_policy": "disabled"
+    },
+    "codex": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/codex_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": "gpt-6.1-sol",
+      "models": [
+        "gpt-6.1-sol",
+        "gpt-6-astra"
+      ],
+      "timeout": 120,
+      "options": {
+        "effort": "low"
+      },
+      "tool_policy": "guarded",
+      "env_names": [
+        "CODEX_BIN"
+      ]
+    },
+    "claude": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/claude_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": "claude-opus-5-5",
+      "models": [
+        "claude-opus-5-5",
+        "opus",
+        "sonnet",
+        "haiku"
+      ],
+      "timeout": 120,
+      "options": {
+        "effort": "low"
+      },
+      "tool_policy": "disabled",
+      "env_names": [
+        "CLAUDE_BIN"
+      ]
+    },
+    "opencode": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/opencode_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": "deepseek-v4.1-flash-free",
+      "models": [
+        "deepseek-v4.1-flash-free",
+        "mimo-v2.6-flash-free",
+        "nemotron-3.5-lightning-free"
+      ],
+      "timeout": 180,
+      "options": {
+        "fallback_models": "mimo-v2.6-flash-free,nemotron-3.5-lightning-free"
+      },
+      "tool_policy": "guarded",
+      "env_names": [
+        "OPENCODE_BIN"
+      ]
+    },
+    "opencode-acp": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/acp_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": "opencode/deepseek-v4.1-flash-free",
+      "models": [
+        "opencode/deepseek-v4.1-flash-free",
+        "opencode/mimo-v2.6-flash-free",
+        "opencode/nemotron-3.5-lightning-free"
+      ],
+      "timeout": 180,
+      "options": {
+        "agent": "opencode"
+      },
+      "tool_policy": "workspace",
+      "env_names": [
+        "ACP_OPENCODE_BIN"
+      ]
+    },
+    "pi": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/pi_adapter.py",
+        "pi"
+      ],
+      "enabled": true,
+      "default_model": null,
+      "timeout": 180,
+      "options": {
+        "effort": "medium"
+      },
+      "tool_policy": "workspace",
+      "env_names": [
+        "PI_BIN"
+      ]
+    },
+    "omp": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/pi_adapter.py",
+        "omp"
+      ],
+      "enabled": true,
+      "default_model": null,
+      "timeout": 180,
+      "options": {
+        "effort": "medium"
+      },
+      "tool_policy": "workspace",
+      "env_names": [
+        "OMP_BIN"
+      ]
     }
   },
   "profiles": {
     "default": [
-      "echo"
+      "codex",
+      "claude",
+      "opencode"
     ],
     "fallback-demo": [
       "fail-demo",
@@ -58,6 +184,27 @@
     ],
     "cli-demo": [
       "upper"
+    ],
+    "echo-only": [
+      "echo"
+    ],
+    "codex-only": [
+      "codex"
+    ],
+    "claude-only": [
+      "claude"
+    ],
+    "opencode-only": [
+      "opencode"
+    ],
+    "opencode-acp-only": [
+      "opencode-acp"
+    ],
+    "pi-only": [
+      "pi"
+    ],
+    "omp-only": [
+      "omp"
     ]
   }
 }
