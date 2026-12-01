@@ -215,6 +215,35 @@ the last). `input_tokens` excludes cache reads but includes cache writes;
 upstream counted: omit a key rather than estimate it, and omit `usage` entirely
 when any turn's input or output count is unknown.
 
+### Allow paid models
+
+Each bundled provider defaults to `options.allow_paid: false`, keeping its
+existing free-model restrictions. Providers that already follow the connected
+CLI's account settings keep that behavior. Billing and model access are controlled
+by the upstream account. Charges incurred after enabling the option are the
+user's responsibility.
+
+To enable it persistently, add `"allow_paid": true` to the selected provider's
+existing `options` object in the registry. To override that boolean for one
+request, pass a provider route object:
+
+```json
+{"version": 1, "task": "Draft a summary", "providers": [{"provider": "opencode", "model": "example/paid-model", "options": {"allow_paid": true}}]}
+```
+
+The model identifier is illustrative. Use one supported by the connected CLI and
+account. Set the request option to `false` to override a registry setting of
+`true`.
+
+For the file interface, use `--option opencode.allow_paid=true`. The registry
+must declare the option for a request to override it. JSON requires a boolean.
+The file interface accepts `true` and `false` for this option.
+
+Each provider attempt records `allow_paid`, `actual_model`, and
+`metadata.model_source`. The source is `reported` when the adapter confirms a
+model and `requested` when the dispatcher uses the requested model as a fallback.
+A null fallback means the request let the CLI choose its own default.
+
 ## Failure and fallback semantics
 
 Ordinary failures, invalid protocol, empty or mismatched responses, and timeouts
@@ -253,6 +282,7 @@ resend failed runs; inspect the cause and use a new output directory when retryi
 | `router_failed` | router | Unexpected scheduler failure while recording or routing | Whole chain | Inspect artifacts and local runtime |
 | `provider_disabled` | router | Explicit provider is disabled or no enabled routes remain | Terminal: no routes launched; fatal flag false | Update selection or registry |
 | `invalid_request_or_run` | router | JSON entry point rejected input, configuration, or run state | Terminal: request rejected | Correct request, registry, or output location |
+| `invalid_options` | router / adapter | `options.allow_paid` is not a boolean. | Request rejected or single-route failure | Supply a JSON boolean |
 | `invalid_config` | router | Configuration validation exception category; usually wrapped as invalid_request_or_run by the JSON entry point | No when recorded as an attempt | Correct the registry or route settings |
 | `input_limit` | process runner / adapter | Input exceeds 4 MiB | No | Reduce request or task size |
 | `output_limit` | process runner / bundled CLI adapters | Combined stdout and stderr, or Codex response file, exceed 4 MiB | No | Reduce response or diagnostics |
@@ -268,7 +298,7 @@ resend failed runs; inspect the cause and use a new output directory when retryi
 | `invalid_utf8` | adapter | Task or wrapped CLI output is not valid UTF-8 | No | Use UTF-8 input and output |
 | `cli_adapter_failed` | adapter | Unexpected CLI wrapper exception | No | Inspect wrapper inputs and local runtime |
 | `empty_response` | adapter | The CLI returned no usable text. | No | Inspect the route and request |
-| `free_tier_rejected` | adapter | OpenCode upstream rejected free-tier access. | Single route | Inspect the route and request |
+| `free_tier_rejected` | adapter | OpenCode upstream rejected free-tier access. | Single route with paid models disabled | Inspect the route and request |
 | `free_window_invalid` | adapter | WorkBuddy free-window configuration is invalid. | Single route | Inspect the route and request |
 | `invalid_access` | adapter | The adapter does not support the requested access mode. | Single route | Inspect the route and request |
 | `invalid_effort` | adapter | The adapter does not support the requested effort. | Single route | Inspect the route and request |

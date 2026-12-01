@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from cli_runtime import nested_environment
+from cli_runtime import InvalidOptions, allow_paid, nested_environment
 from opencode_adapter import classify as classify_upstream
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from trajectory import MAX_BYTES as TRAJECTORY_LIMIT, Trajectory, write_trajectory
@@ -45,10 +45,10 @@ def interrupted(_signum, _frame):
     raise KeyboardInterrupt
 
 
-def classify_error(text):
+def classify_error(text, *, paid=False):
     if re.search(r"complimentary credits have been used up|will use your paid credits", text, re.I):
         return "payment_required", False
-    return classify_upstream(text)
+    return classify_upstream(text, paid=paid)
 
 
 def error_text(value):
@@ -61,7 +61,7 @@ def error_text(value):
     return []
 
 
-def error_failure(error, agent):
+def error_failure(error, agent, *, paid=False):
     if not isinstance(error, dict) or type(error.get("code")) is not int:
         return Failure("invalid_protocol")
     code = error["code"]
@@ -72,7 +72,7 @@ def error_failure(error, agent):
         return Failure("invalid_request", True)
     # RPC code 500 is not necessarily HTTP 500. Classify diagnostic strings,
     # including nested data, without letting the numeric envelope mask the cause.
-    reason, fatal = classify_error("\n".join(error_text(error)))
+    reason, fatal = classify_error("\n".join(error_text(error)), paid=paid)
     return Failure(reason, fatal, agent + "-login" if reason == "credential_missing" else None)
 
 
@@ -106,7 +106,8 @@ def reported_paths(update):
 class Client:
     """One outstanding client request; duplex, deadline-bound, bounded pipe I/O."""
 
-    def __init__(self, proc, deadline, access, agent, trajectory, workdir=None):
+    def __init__(self, proc, deadline, access, agent, trajectory, workdir=None, *, paid=False):
+        self.paid = paid
         self.proc, self.deadline = proc, deadline
         self.access, self.agent, self.trajectory = access, agent, trajectory
         self.session = None
@@ -188,7 +189,7 @@ class Client:
 
     def exit_failure(self):
         tail = "\n".join(self.stderr.decode("utf-8", errors="replace").splitlines()[-20:])
-        reason, fatal = classify_error(tail)
+        reason, fatal = classify_error(tail, paid=self.paid)
         raise Failure(reason, fatal, self.agent + "-login" if reason == "credential_missing" else None)
 
     def check_exit(self):
@@ -374,7 +375,7 @@ class Client:
             while self.outgoing:
                 self.pump(self.deadline)
             if "error" in message:
-                raise error_failure(message["error"], self.agent)
+                raise error_failure(message["error"], self.agent, paid=self.paid)
             if not isinstance(message["result"], dict):
                 raise Failure("invalid_protocol")
             return message["result"]
@@ -488,12 +489,13 @@ def generate(request):
         options, access = request.get("options", {}), request.get("access", "none")
         timeout, model, workdir = request.get("timeout", 120), request.get("model"), request.get("workdir")
         if (type(request.get("protocol_version")) is not int or request["protocol_version"] != 1
-                or not isinstance(options, dict) or set(options) != {"agent"}
+                or not isinstance(options, dict) or set(options) - {"agent", "allow_paid"} or "agent" not in options
                 or not isinstance(options["agent"], str) or options["agent"] not in COMMANDS
                 or access not in ("none", "ro", "rw")
                 or type(timeout) not in (float, int) or not math.isfinite(timeout) or timeout <= 0
                 or (model is not None and (not isinstance(model, str) or not model.strip()))):
             raise Failure("invalid_request", True)
+        paid = allow_paid(options)
         agent = options["agent"]
         if access == "none":
             if workdir is not None:
@@ -522,7 +524,7 @@ def generate(request):
             }.get(agent, {"limits": "Engine-local configuration, skills, instructions and MCP isolation are unverified."})
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     cwd=cwd, env=env, start_new_session=True)
-            client = Client(proc, started + timeout, access, agent, trajectory, cwd)
+            client = Client(proc, started + timeout, access, agent, trajectory, cwd, paid=paid)
             primary_error = None
             try:
                 hello = client.request("initialize", {"protocolVersion": 1, "clientCapabilities": {},
@@ -536,6 +538,14 @@ def generate(request):
                 if model is not None:
                     choose_model(client, session, model)
                     metadata["selected_model"] = model
+                reported_model = model
+                config_options = session.get("configOptions")
+                if model is None and isinstance(config_options, list):
+                    model_option = next((item for item in config_options
+                                         if isinstance(item, dict) and item.get("category") == "model"), {})
+                    reported_model = model_option.get("currentValue")
+                if isinstance(reported_model, str):
+                    metadata["actual_model"] = reported_model
                 result = client.request("session/prompt", {"sessionId": client.session,
                     "prompt": [{"type": "text", "text": task}]})
                 stop = result.get("stopReason")
@@ -566,6 +576,8 @@ def generate(request):
                     metadata["cleanup_error"] = type(cleanup_error).__name__
                     if primary_error is None:
                         raise Failure("adapter_io_failed") from None
+    except InvalidOptions as error:
+        response.update(reason=error.category, fatal=True)
     except Failure as error:
         response.update(reason=error.reason, fatal=error.fatal)
         if error.missing:

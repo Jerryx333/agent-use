@@ -18,7 +18,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from dispatcher_config import ConfigError, ProviderDisabled, dangerous_environment_name, disabled_status, load_config, resolve, resolve_config_path, scheduler_versions as core_versions, workspace_options
+from dispatcher_config import ConfigError, ProviderDisabled, allow_paid, dangerous_environment_name, disabled_status, load_config, resolve, resolve_config_path, scheduler_versions as core_versions, workspace_options
 from provider_process import ProcessError, invoke
 from trajectory import write_trajectory
 
@@ -80,7 +80,7 @@ def record_model_attempts(metadata, record):
         for step in model_attempts[:12]:
             if not isinstance(step, dict):
                 continue
-            safe = {}
+            safe = {"allow_paid": record["allow_paid"]}
             for name in ("requested_model", "state", "reason"):
                 value = step.get(name)
                 if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:/-]{1,256}", value):
@@ -100,6 +100,9 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
         route = route or resolve(load_config(), requested=[provider], timeout=timeout, access=access)[0]
         record["requested_model"] = route["model"]
         record["options"] = route["options"]
+        record["allow_paid"] = allow_paid(route["options"])
+        record["actual_model"] = route["model"]
+        record["metadata"] = {"model_source": "requested"}
         request = {"protocol_version": 1, "task_file": str(task.resolve()), "output": str(directory.resolve()),
                    "model": route["model"], "timeout": timeout, "options": route["options"], "expect_exact": expected,
                    "workdir": workdir, "access": access}
@@ -108,7 +111,14 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
         if not isinstance(reply, dict) or type(reply.get("protocol_version")) is not int or reply["protocol_version"] != 1 or reply.get("accepted") is not False:
             raise ProcessError("invalid_protocol")
         if reply.get("state") in ("failed", "staged_for_review"):
-            write_trajectory(directory, reply.get("metadata"), record)
+            metadata = reply.get("metadata")
+            write_trajectory(directory, metadata, record)
+            if isinstance(metadata, dict):
+                model = metadata.get("actual_model")
+                if isinstance(model, str) and re.fullmatch(r"[A-Za-z0-9_.:/-]{1,256}", model):
+                    record["actual_model"] = model
+                    record["metadata"]["model_source"] = (
+                        "requested" if metadata.get("model_source") == "requested" else "reported")
         if reply.get("state") == "failed":
             reason = reply.get("reason")
             if not isinstance(reason, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason):
@@ -134,7 +144,7 @@ def attempt(provider, task, directory, timeout, expected, route=None, workdir=No
         metadata = reply.get("metadata", {})
         if not isinstance(metadata, dict):
             raise ProcessError("invalid_protocol")
-        for field in ("actual_model", "selected_model", "transport"):
+        for field in ("selected_model", "transport"):
             if isinstance(metadata.get(field), str) and re.fullmatch(r"[A-Za-z0-9_.:/-]{1,256}", metadata[field]):
                 record[field] = metadata[field]
         for field in ("credits", "switch_count", "model_switch_count"):
@@ -177,6 +187,10 @@ def apply_options(routes, values):
         if key not in selected[provider]["options"]:
             raise RouteError("provider does not support the specified option")
         seen.add(target)
+        if key == "allow_paid":
+            if content not in ("true", "false"):
+                raise RouteError("invalid_options: options.allow_paid must be boolean")
+            content = content == "true"
         selected[provider]["options"][key] = content
 
 
@@ -208,7 +222,8 @@ def run(args):
     except ProviderDisabled:
         return disabled_status(args.output, args.workdir, args.access)
     except ConfigError as error:
-        raise RouteError(str(error)) from None
+        message = f"invalid_options: {error}" if error.category == "invalid_options" else str(error)
+        raise RouteError(message) from None
     apply_options(routes, getattr(args, "option", []))
     providers = tuple(route["provider"] for route in routes)
     prompt = Path(args.task).read_text(encoding="utf-8")

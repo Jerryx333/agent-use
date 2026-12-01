@@ -7,7 +7,7 @@ import tempfile
 from cli_runtime import fail, invoke, upstream_failure
 
 
-def run(binary, task, timeout, model, *, effort=None, env=None):
+def run(binary, task, timeout, model, *, effort=None, env=None, paid=False):
     qoder = binary == "qodercli"
     args = ["-p", "-o" if qoder else "--output-format", "json",
             "--tools", "", "--permission-mode", "dont_ask" if qoder else "dontAsk",
@@ -35,15 +35,16 @@ def run(binary, task, timeout, model, *, effort=None, env=None):
         result = next((event for event in reversed(result)
                        if isinstance(event, dict) and event.get("type") == "result"), None)
     if not isinstance(result, dict) or result.get("type") != "result":
-        return upstream_failure(binary, stderr)
+        return upstream_failure(binary, stderr, paid=paid)
+    metadata = {"actual_model": result["model"]} if isinstance(result.get("model"), str) else {}
     if not code and result.get("is_error") is False and result.get("subtype") == "success":
         text = result.get("result")
         if isinstance(text, str) and text.strip():
-            return {"state": "staged_for_review", "response": text}
+            return {"state": "staged_for_review", "response": text, **({"metadata": metadata} if metadata else {})}
         return fail("empty_response")
     errors = [stderr]
     if result.get("is_error") is True or result.get("subtype") != "success":
         errors.extend(result[key] for key in ("result", "error") if isinstance(result.get(key), str))
     if isinstance(result.get("errors"), list):
         errors.extend(error for error in result["errors"] if isinstance(error, str))
-    return upstream_failure(binary, "\n".join(errors))
+    return upstream_failure(binary, "\n".join(errors), paid=paid)

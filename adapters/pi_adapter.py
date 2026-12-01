@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from cli_runtime import fail, invoke, main, request_inputs, upstream_failure, workspace_options
+from cli_runtime import allow_paid, fail, invoke, main, request_inputs, upstream_failure, workspace_options
 
 EFFORTS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 READ_TOOLS = {"pi": "read,grep,find,ls", "omp": "read,grep,glob"}
@@ -65,8 +65,12 @@ def generate(edition, request):
     if code or message.get("stopReason") != "stop" or not text.strip():
         if "No API key found for the selected model." in stderr:
             return {**fail("credential_missing", True), "missing_credential": edition + "-login"}
-        return upstream_failure(edition, stdout + "\n" + stderr)
-    return {"state": "staged_for_review", "response": text}
+        return upstream_failure(edition, stdout + "\n" + stderr, paid=allow_paid(options))
+    reported_model = message.get("model")
+    reply = {"state": "staged_for_review", "response": text}
+    if isinstance(reported_model, str):
+        reply["metadata"] = {"actual_model": reported_model}
+    return reply
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from cli_runtime import nested_environment
+from cli_runtime import InvalidOptions, allow_paid, nested_environment
 from claude_adapter import classify as classify_claude
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from trajectory import Trajectory, timestamp, write_trajectory
@@ -32,10 +32,10 @@ def interrupted(_signal, _frame):
     raise KeyboardInterrupt
 
 
-def classify(text):
+def classify(text, *, paid=False):
     text = (text or "").lower()
     if "free tier can only be used from within opencode" in text:
-        return "free_tier_rejected", True
+        return "free_tier_rejected", not paid
     if re.search(r"\b(?:http|status|code|error)[\s:=]*402\b|\b402\s+payment|"
                  r"payment required|insufficient (?:balance|funds|credits?)|"
                  r"余额不足|请充值|需要付费|开通会员|付费会员", text):
@@ -154,7 +154,7 @@ def cleanup_sessions(binary, stdout, env, workdir):
     return was_interrupted
 
 
-def attempt(binary, model, task, output, env, timeout, usages=None, trajectory=None):
+def attempt(binary, model, task, output, env, timeout, usages=None, trajectory=None, *, paid=False):
     workdir = Path(tempfile.mkdtemp(prefix="opencode-adapter-", dir=str(output)))
     proc = None
     stdout, stderr = "", ""
@@ -162,7 +162,7 @@ def attempt(binary, model, task, output, env, timeout, usages=None, trajectory=N
     try:
         # Keep the free route's database and logs separate from installed OpenCode state.
         env = {**env, "XDG_DATA_HOME": str(workdir / "data")}
-        proc = subprocess.Popen([binary, "run", "--pure", "-m", "opencode/" + model, "--format", "json"],
+        proc = subprocess.Popen([binary, "run", "--pure", "-m", model if "/" in model else "opencode/" + model, "--format", "json"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, cwd=str(workdir), env=env, start_new_session=True)
         try:
@@ -181,7 +181,7 @@ def attempt(binary, model, task, output, env, timeout, usages=None, trajectory=N
             usages.append(step_usage(stdout))
         if reason is None:
             if error is not None or proc.returncode != 0:
-                reason, fatal = classify((error or "") + "\n" + (stderr or ""))
+                reason, fatal = classify((error or "") + "\n" + (stderr or ""), paid=paid)
             elif not text.strip():
                 reason = "tool_use_rejected" if calls else "empty_response"
     finally:
@@ -202,17 +202,26 @@ def generate(request):
             response["missing_credential"] = missing
         write_trajectory(output, response.get("metadata"), response)
         stored = {k: v for k, v in response.items() if k != "metadata"}
+        if "actual_model" in response.get("metadata", {}):
+            for name in ("actual_model", "model_source", "model_attempts"):
+                stored[name] = response["metadata"][name]
         (output / "status.json").write_text(json.dumps(stored), encoding="utf-8")
         return response
 
+    options = request.get("options", {})
+    try:
+        paid = allow_paid(options) if isinstance(options, dict) else False
+    except InvalidOptions as error:
+        return failed(error.category, True)
     binary = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or str(Path.home() / ".opencode/bin/opencode")
     if not Path(binary).is_file():
         return failed("cli_not_found", True)
     binary = str(Path(binary).resolve())
-    options = request.get("options", {})
     model = request.get("model") or DEFAULT_MODEL
-    valid_model = lambda value: isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*-free", value)
-    if not isinstance(options, dict) or set(options) - {"fallback_models"} or not valid_model(model):
+    pattern = (r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._:/-]*)?"
+               if paid else r"[A-Za-z0-9][A-Za-z0-9._-]*-free")
+    valid_model = lambda value: isinstance(value, str) and re.fullmatch(pattern, value)
+    if not isinstance(options, dict) or set(options) - {"fallback_models", "allow_paid"} or not valid_model(model):
         return failed("invalid_request", True)
     fallback = options.get("fallback_models", "")
     if not isinstance(fallback, str):
@@ -236,12 +245,15 @@ def generate(request):
         if remaining < 5:
             break
         attempt_started = time.monotonic()
-        text, count, reason, fatal = attempt(binary, candidate, task, output, env, remaining, usages, trajectory)
+        text, count, reason, fatal = attempt(binary, candidate, task, output, env, remaining, usages, trajectory, **({"paid": True} if paid else {}))
         calls += count
         attempts.append({"model": candidate, "reason": reason or "ok", "elapsed_s": round(time.monotonic() - attempt_started, 2)})
+        if "allow_paid" in options:
+            attempts[-1]["allow_paid"] = paid
         if reason is None:
             elapsed = round(time.monotonic() - started, 2)
             metadata = {"transport": "opencode_cli", "elapsed_s": elapsed, "served_model": candidate, "actual_model": candidate, "tool_calls_rejected": calls}
+            metadata["model_source"] = "requested"
             metadata.update(trajectory.metadata())
             metadata["model_attempts"] = [
                 {"requested_model": item["model"],
@@ -262,10 +274,15 @@ def generate(request):
             return response
         if fatal or reason == "interrupted":
             break
-    if reason != "interrupted" and any(item["reason"] == "payment_required" for item in attempts):
+    if not paid and reason != "interrupted" and any(item["reason"] == "payment_required" for item in attempts):
         reason, fatal = "payment_required", False
     if trajectory:
         response["metadata"] = trajectory.metadata()
+    if attempts and "allow_paid" in options:
+        response.setdefault("metadata", {}).update(
+            actual_model=attempts[-1]["model"], model_source="requested",
+            model_attempts=[{"requested_model": item["model"], "state": "failed",
+                             "reason": item["reason"], "elapsed_s": item["elapsed_s"]} for item in attempts])
     return failed(reason, fatal, "opencode-login" if reason == "credential_missing" else None)
 
 

@@ -23,6 +23,24 @@ Pi 与 OMP 支持 `none`、`ro`、`rw`，并允许覆盖 `effort`，任务通过
 mkdir -p ~/.local/share/agent-use/workbuddy-cn-home && HOME=~/.local/share/agent-use/workbuddy-cn-home CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy
 ```
 
+### 允许收费模型
+
+内置供应商的 `options.allow_paid` 默认是 `false`，保留既有的免费模型限制。原本跟随
+CLI 账号设置的接入件继续按该设置调用。模型权限和计费由上游账号决定，打开开关后产生
+的费用由用户账号承担。
+
+要长期启用，在注册表对应供应商现有的 `options` 对象中加入 `"allow_paid": true`。
+要单次覆盖，在请求中使用供应商路由对象。
+
+```json
+{"version": 1, "task": "起草摘要", "providers": [{"provider": "opencode", "model": "example/paid-model", "options": {"allow_paid": true}}]}
+```
+
+示例中的模型名仅用于说明格式。实际填写 CLI 和账号支持的模型。注册表设为
+`true` 时，本次请求可设为 `false`。
+
+打开开关后，OpenCode CLI 接受不带 `-free` 后缀的模型名。WorkBuddy 接受本地候选池之外的模型，国内版跳过免费时段和到期检查。ACP 仍以引擎公布的模型列表为准。上游付费错误仍会作为失败报告。
+
 国内版免费账号实测在白天只能用 `hy4-preview`，`hy3` 可能返回 `model_not_allowed`。内置路由另外用上海时间 23:00–08:00 的默认窗口限制 `hy4-preview`。服务端实际时段边界未核实。
 
 ### ACP 工作区

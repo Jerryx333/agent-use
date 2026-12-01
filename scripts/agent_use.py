@@ -8,7 +8,7 @@ import signal
 import sys
 import tempfile
 
-from dispatcher_config import ConfigError, ProviderDisabled, disabled_status, catalog, fields, load_config, resolve, resolve_config_path, workspace_options
+from dispatcher_config import ConfigError, InvalidOptions, ProviderDisabled, disabled_status, catalog, fields, load_config, resolve, resolve_config_path, workspace_options
 from run_agent import RouteError, interrupted, run
 
 REQUEST_FIELDS = {"version", "task", "output", "profile", "providers", "models", "timeout", "expect_exact", "require_no_tools", "workdir", "access"}
@@ -96,6 +96,8 @@ def main():
         return 0 if status["state"] == "staged_for_review" else 1
     except (ConfigError, RouteError, OSError, ValueError, TypeError, OverflowError, KeyboardInterrupt) as error:
         category = "interrupted" if isinstance(error, KeyboardInterrupt) else "invalid_request_or_run"
+        if isinstance(error, InvalidOptions):
+            category = error.category
         result = {"protocol_version": 1, "state": "failed", "accepted": False, "reason": category}
         if isinstance(error, (ConfigError, RouteError)):
             result["message"] = str(error)

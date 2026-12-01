@@ -9,7 +9,7 @@ import sys
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from cli_runtime import ProcessError, fail, main, request_inputs, workspace_options
+from cli_runtime import ProcessError, allow_paid, fail, main, request_inputs, workspace_options
 from headless_cli import run
 
 CN_POOL = ("hy4-preview", "hy3")
@@ -66,20 +66,22 @@ def generate(edition, request):
     if cn:
         allowed |= {"free_timezone", "free_windows", "free_until"}
     task, model, timeout, options = request_inputs(request, allowed)
+    paid = allow_paid(options)
     pool = CN_POOL if cn else INTL_POOL
     effort = options.get("effort", "high" if cn else "max")
     if effort not in (("high",) if cn else ("minimal", "low", "medium", "high", "xhigh", "max")):
         return fail("invalid_effort", True)
-    if cn and model not in pool:
+    if cn and not paid and model not in pool:
         return fail("model_not_allowed", True)
     fallback = options.get("fallback_models", ",".join(pool))
     if not isinstance(fallback, str):
         return fail("invalid_fallback_models", True)
     backups = fallback.split(",") if fallback else []
-    if len(set(backups)) != len(backups) or any(candidate not in pool for candidate in backups):
+    valid_backup = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*").fullmatch if paid else pool.__contains__
+    if len(set(backups)) != len(backups) or any(not valid_backup(candidate) for candidate in backups):
         return fail("invalid_fallback_models", True)
     candidates = [model]
-    if model in pool:
+    if paid or model in pool:
         candidates += [candidate for candidate in backups if candidate != model]
     env = dict(os.environ, CODEBUDDY_INTERNET_ENVIRONMENT="internal" if cn else "public")
     home_override = os.environ.get("WORKBUDDY_CN_HOME" if cn else "WORKBUDDY_HOME")
@@ -100,7 +102,7 @@ def generate(edition, request):
         if remaining <= 0:
             reply = fail("timeout")
             break
-        if cn and candidate == "hy4-preview":
+        if cn and not paid and candidate == "hy4-preview":
             reason = free_gate(options, datetime.now(timezone.utc), remaining)
             if reason:
                 attempts.append({"requested_model": candidate, "state": "skipped", "reason": reason})
@@ -111,7 +113,7 @@ def generate(edition, request):
                     reply = fail(reason)
                 continue
         try:
-            reply = run("codebuddy", task, remaining, candidate, effort=effort, env=env)
+            reply = run("codebuddy", task, remaining, candidate, effort=effort, env=env, paid=paid)
         except ProcessError as error:
             reply = fail(error.category, error.category == "cli_not_found")
         attempt = {"requested_model": candidate, "state": reply["state"]} if candidate else {"state": reply["state"]}
@@ -120,7 +122,13 @@ def generate(edition, request):
         attempts.append(attempt)
         if reply.get("reason") != "quota_exhausted":
             break
-    reply["metadata"] = {"model_attempts": attempts}
+    metadata = reply.setdefault("metadata", {})
+    metadata["model_attempts"] = attempts
+    metadata["model_source"] = "reported" if "actual_model" in metadata else "requested"
+    for step in reversed(attempts):
+        if step["state"] != "skipped":
+            metadata.setdefault("actual_model", step.get("requested_model"))
+            break
     if reply["state"] == "staged_for_review" and candidate is not None:
         reply["metadata"]["selected_model"] = candidate
     reply["metadata"]["model_switch_count"] = max(0, len(attempts) - 1)

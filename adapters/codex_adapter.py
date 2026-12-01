@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from cli_runtime import MAX_BYTES, ProcessError, invoke, nested_environment, read_task
+from cli_runtime import MAX_BYTES, InvalidOptions, ProcessError, allow_paid, invoke, nested_environment, read_task
 
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh"}
 
@@ -49,9 +49,13 @@ def read_answer(answer):
 def generate(request):
     response = {"protocol_version": 1, "state": "failed", "accepted": False}
     options = request.get("options") or {}
-    if set(options) - {"effort"}:
+    if not isinstance(options, dict) or set(options) - {"effort", "allow_paid"}:
         response.update(reason="invalid_request", fatal=True)
         return response
+    try:
+        allow_paid(options)
+    except InvalidOptions as error:
+        return {**response, "reason": error.category, "fatal": True}
     effort = str(options.get("effort", "low"))
     if effort not in EFFORTS:
         response.update(reason="invalid_request", fatal=True)

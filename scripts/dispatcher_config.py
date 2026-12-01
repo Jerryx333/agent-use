@@ -21,6 +21,17 @@ class ConfigError(Exception):
     category = "invalid_config"
 
 
+class InvalidOptions(ConfigError):
+    category = "invalid_options"
+
+
+def allow_paid(options):
+    value = options.get("allow_paid", False)
+    if not isinstance(value, bool):
+        raise InvalidOptions("options.allow_paid must be boolean")
+    return value
+
+
 class ProviderDisabled(ConfigError):
     category = "provider_disabled"
 
@@ -84,6 +95,7 @@ def model_name(value):
 def options(value):
     if not isinstance(value, dict):
         fail("options must be an object")
+    allow_paid(value)
     for name, item in value.items():
         if not isinstance(name, str) or not NAME.fullmatch(name) or SECRET_NAME.search(name):
             fail("invalid or credential-like option name; obtain credentials from a secure runtime")

@@ -33,6 +33,26 @@ Hand a task to any AI model you can run in a terminal, with one command. If one 
 
 **Windows?** Native Windows is not supported. You need a POSIX system such as Linux or macOS, and Python 3.11+.
 
+### Allow paid models
+
+Each bundled provider defaults to `options.allow_paid: false`, keeping its
+existing free-model restrictions. Providers that already follow the connected
+CLI's account settings keep that behavior. Billing and model access are controlled
+by the upstream account. Charges incurred after enabling the option are the
+user's responsibility.
+
+To enable it persistently, add `"allow_paid": true` to the selected provider's
+existing `options` object in the registry. To override that boolean for one
+request, pass a provider route object:
+
+```json
+{"version": 1, "task": "Draft a summary", "providers": [{"provider": "opencode", "model": "example/paid-model", "options": {"allow_paid": true}}]}
+```
+
+The model identifier is illustrative. Use one supported by the connected CLI and
+account. Set the request option to `false` to override a registry setting of
+`true`.
+
 ## Five-minute start
 
 You need Python 3.11+, Git and Bash. These examples run offline without a model account.

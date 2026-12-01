@@ -23,6 +23,28 @@ The China edition uses a separate HOME. Run the following command, then enter `/
 mkdir -p ~/.local/share/agent-use/workbuddy-cn-home && HOME=~/.local/share/agent-use/workbuddy-cn-home CODEBUDDY_INTERNET_ENVIRONMENT=internal codebuddy
 ```
 
+### Allow paid models
+
+Each bundled provider defaults to `options.allow_paid: false`, keeping its
+existing free-model restrictions. Providers that already follow the connected
+CLI's account settings keep that behavior. Billing and model access are controlled
+by the upstream account. Charges incurred after enabling the option are the
+user's responsibility.
+
+To enable it persistently, add `"allow_paid": true` to the selected provider's
+existing `options` object in the registry. To override that boolean for one
+request, pass a provider route object:
+
+```json
+{"version": 1, "task": "Draft a summary", "providers": [{"provider": "opencode", "model": "example/paid-model", "options": {"allow_paid": true}}]}
+```
+
+The model identifier is illustrative. Use one supported by the connected CLI and
+account. Set the request option to `false` to override a registry setting of
+`true`.
+
+With the option enabled, OpenCode CLI accepts identifiers without the `-free` suffix. WorkBuddy accepts models outside its local fallback pools and the China route skips its free-window and expiry checks. ACP continues to use the engine’s advertised model list. Upstream payment errors remain failures.
+
 Daytime testing of a free China account found only `hy4-preview` available, and the service may reject `hy3` with `model_not_allowed`. The bundled route separately gates `hy4-preview` to 23:00–08:00 Shanghai time by default. The service's exact eligibility hours are unverified.
 
 ### ACP workspaces

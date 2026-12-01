@@ -58,6 +58,7 @@
       ],
       "timeout": 120,
       "options": {
+        "allow_paid": false,
         "effort": "low"
       },
       "tool_policy": "guarded",
@@ -81,6 +82,7 @@
       ],
       "timeout": 120,
       "options": {
+        "allow_paid": false,
         "effort": "low"
       },
       "tool_policy": "disabled",
@@ -103,6 +105,7 @@
       ],
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "fallback_models": "mimo-v2.6-flash-free,nemotron-3.5-lightning-free"
       },
       "tool_policy": "guarded",
@@ -125,6 +128,7 @@
       ],
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "agent": "opencode"
       },
       "tool_policy": "workspace",
@@ -143,6 +147,7 @@
       "default_model": null,
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "effort": "medium"
       },
       "tool_policy": "workspace",
@@ -161,6 +166,7 @@
       "default_model": null,
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "effort": "medium"
       },
       "tool_policy": "workspace",
@@ -179,6 +185,7 @@
       "default_model": "deepseek-v4.1-flash",
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "effort": "max",
         "fallback_models": "deepseek-v4.1-flash,hy4-preview,hy3"
       },
@@ -200,6 +207,7 @@
       "default_model": "hy4-preview",
       "timeout": 180,
       "options": {
+        "allow_paid": false,
         "effort": "high",
         "fallback_models": "hy4-preview,hy3",
         "free_timezone": "Asia/Shanghai",
@@ -222,7 +230,9 @@
       "enabled": true,
       "default_model": null,
       "timeout": 180,
-      "options": {},
+      "options": {
+        "allow_paid": false
+      },
       "tool_policy": "disabled",
       "env_names": [
         "QODERCLI_BIN",
