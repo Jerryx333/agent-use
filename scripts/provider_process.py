@@ -159,8 +159,11 @@ def parse_reply(output, returncode):
     return reply
 
 
-def capture(command, payload, timeout, environment=None, cwd=None):
+def capture(command, payload, timeout, environment=None, cwd=None, *, stdout_chunk=None):
+    """Capture bounded output. A truthy stdout callback starts a two-second exit grace."""
     if WINDOWS:
+        if stdout_chunk is not None:
+            raise ProcessError("platform_unsupported")
         return _capture_windows(command, payload, timeout, environment, cwd)
     deadline = time.monotonic() + timeout
     try:
@@ -170,6 +173,7 @@ def capture(command, payload, timeout, environment=None, cwd=None):
         raise ProcessError("adapter_unavailable") from None
     output, errors = bytearray(), bytearray()
     received = 0
+    completion_deadline = None
     try:
         pending = memoryview(payload)
         os.set_blocking(process.stdin.fileno(), False)
@@ -177,11 +181,18 @@ def capture(command, payload, timeout, environment=None, cwd=None):
             selector.register(process.stdin, selectors.EVENT_WRITE, "stdin")
             selector.register(process.stdout, selectors.EVENT_READ, "stdout")
             selector.register(process.stderr, selectors.EVENT_READ, "stderr")
-            while selector.get_map():
-                remaining = deadline - time.monotonic()
+            while selector.get_map() or completion_deadline is not None:
+                remaining = (completion_deadline or deadline) - time.monotonic()
                 if remaining <= 0:
+                    if completion_deadline is not None:
+                        return bytes(output), bytes(errors), process.poll()
                     raise ProcessError("timeout")
-                for key, _mask in selector.select(min(.1, remaining)):
+                exited = completion_deadline is not None and process.poll() is not None
+                ready = selector.select(0 if exited else min(.1, remaining))
+                if exited and not ready:
+                    # Descendants can keep the pipes open after the leader exits.
+                    return bytes(output), bytes(errors), process.returncode
+                for key, _mask in ready:
                     if key.data == "stdin":
                         try:
                             count = os.write(key.fd, pending[:65536])
@@ -202,6 +213,9 @@ def capture(command, payload, timeout, environment=None, cwd=None):
                     received += len(chunk)
                     if received > MAX_BYTES:
                         raise ProcessError("output_limit")
+                    if stdout_chunk is not None and key.data == "stdout" and stdout_chunk(chunk):
+                        if completion_deadline is None:
+                            completion_deadline = min(deadline, time.monotonic() + 2)
                     (output if key.data == "stdout" else errors).extend(chunk)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -214,7 +228,7 @@ def capture(command, payload, timeout, environment=None, cwd=None):
         raise ProcessError("adapter_io_failed") from None
     finally:
         try:
-            stop(process)
+            stop(process, grace=0 if stdout_chunk is not None else 2)
         finally:
             for stream in (process.stdin, process.stdout, process.stderr):
                 if stream is not None:
