@@ -113,6 +113,14 @@ printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","prof
   python3 -B scripts/agent_use.py run --config config/dispatcher.json
 ```
 
+### Antigravity
+
+Install the official Antigravity CLI (`agy`), launch it and sign in, then select `antigravity-only`. If `agy` is outside your PATH, set `ANTIGRAVITY_CLI_PATH` to the executable.
+
+The default model is `gemini-4-hydrogen-low` with a 300-second attempt timeout.
+
+Use this adapter for text generation only. agy's built-in tools cannot be fully disabled. If the adapter detects a tool or subagent event, it immediately stops the process and discards the output. Keep sensitive tasks away from this adapter.
+
 ## Connect your own command-line tool
 
 Any command-line tool that reads a task from standard input and writes the answer to standard output can connect through [cli_adapter.py](examples/cli_adapter.py). This registry treats `tr a-z A-Z` as a "model" that turns `hello` into `HELLO`:

@@ -313,6 +313,11 @@ resend failed runs; inspect the cause and use a new output directory when retryi
 | `unsupported_options` | adapter | The adapter received unsupported options. | No | Inspect the route and request |
 | `upstream_failed` | adapter | The CLI or service failed without a more specific classification. | No | Inspect the route and request |
 | `example_failure` | adapter | Deliberate offline fallback demonstration | No | Use a working route for real tasks |
+| `model_unavailable` | Antigravity adapter | agy rejected the selected model and may report available models in `detail` | No | Select a model reported by agy |
+| `unexpected_tool_use` | Antigravity adapter | agy reported a tool or subagent event and its process was stopped | No | Discard the run |
+| `invalid_stream` | Antigravity adapter | agy emitted malformed or incomplete stream JSON | No | Check CLI compatibility |
+| `lock_unavailable` | Antigravity adapter | Could not open the local serial lock | No | Check permissions for the adapter cache |
+| `platform_unsupported` | Antigravity adapter | The native adapter requires POSIX process and lock support | Single route | Use a supported runtime |
 
 ### Recommended generic adapter reasons
 

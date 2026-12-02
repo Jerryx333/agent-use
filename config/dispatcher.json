@@ -222,6 +222,23 @@
         "WORKBUDDY_CN_HOME"
       ]
     },
+    "antigravity": {
+      "command": [
+        "{python}",
+        "-B",
+        "{config_dir}/../adapters/antigravity_adapter.py"
+      ],
+      "enabled": true,
+      "default_model": "gemini-4-hydrogen-low",
+      "timeout": 300,
+      "options": {
+        "allow_paid": false
+      },
+      "tool_policy": "guarded",
+      "env_names": [
+        "ANTIGRAVITY_CLI_PATH"
+      ]
+    },
     "qoder": {
       "command": [
         "{python}",
@@ -283,6 +300,9 @@
     ],
     "workbuddy-cn-only": [
       "workbuddy-cn"
+    ],
+    "antigravity-only": [
+      "antigravity"
     ],
     "qoder-only": [
       "qoder"

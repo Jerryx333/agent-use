@@ -109,6 +109,14 @@ printf '%s' '{"version":1,"task":"Summarize the benefits of offline tests","prof
   python3 -B scripts/agent_use.py run --config config/dispatcher.json
 ```
 
+### Antigravity
+
+先安装官方 Antigravity CLI（`agy`），启动并登录，再选择 `antigravity-only`。如果 `agy` 不在 PATH 中，可用 `ANTIGRAVITY_CLI_PATH` 指定可执行文件。
+
+默认模型为 `gemini-4-hydrogen-low`，单次尝试超时为 300 秒。
+
+这个接入件只用于生成文本。agy 的内置工具无法硬关闭。接入件检测到工具或子代理事件时会立即终止进程并作废产物。敏感任务请避免使用此接入件。
+
 ## 接入自己的命令行工具
 
 任何「从标准输入读任务、往标准输出写回答」的命令行工具，都能用 [cli_adapter.py](examples/cli_adapter.py) 直接接入。下面这份注册表把 `tr a-z A-Z` 当成一个「模型」，把 `hello` 变成 `HELLO`：
